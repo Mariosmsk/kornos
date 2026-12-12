@@ -17,6 +17,12 @@ Explore Kornos (Κόρνος), a village in the foothills of Cyprus, through an 
 
 The village model, places and photographs are a snapshot. They change when a new edition is published. Weather and air quality depend on external services and may be unavailable. The 3D buildings are stylised, and the people and conversations are fictional.
 
+## Suggest a correction
+
+Open **Διορθώσεις** on the map, mark the spot and describe what is wrong. The map opens a prepared GitHub issue for you to submit, which needs a GitHub account. Without one, use **Στείλε με μήνυμα** to pass the text to someone who has an account. Issues are public, so leave out names, telephone numbers and other personal details.
+
+Maintainers approve a suggestion by adding the label `εγκρίθηκε` to its issue. Approved suggestions are then listed on the map. Close the issue once a new edition includes the change.
+
 ## Run locally
 
 This repository contains the published website. It needs no build step or API keys. From the repository root, serve the files over HTTP with Python 3.
