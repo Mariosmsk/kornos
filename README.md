@@ -19,9 +19,15 @@ The village model, places and photographs are a snapshot. They change when a new
 
 ## Suggest a correction
 
-Open **Διορθώσεις** on the map, mark the spot and describe what is wrong. The map opens a prepared GitHub issue for you to submit, which needs a GitHub account. Without one, use **Στείλε με μήνυμα** to pass the text to someone who has an account. Issues are public, so leave out names, telephone numbers and other personal details.
+Open **Διορθώσεις** (Corrections) on the map, mark the spot and describe what is wrong. Your own email program opens with the message ready to send to mariosmsk@gmail.com. Nothing is published, and a suggestion appears on the map only in a later edition.
 
-Maintainers approve a suggestion by adding the label `εγκρίθηκε` to its issue. Approved suggestions are then listed on the map. Close the issue once a new edition includes the change.
+## Languages
+
+The map is in Greek. Press **EN** beside its title for English, or open the site with `?lang=en`. Names that have no English form are written in Latin letters. Signs inside the map and the voices of the villagers stay Greek.
+
+## Weather stations and roadworks
+
+A browser may not read the Department of Meteorology and CyNAP directly from another site. The workflow `.github/workflows/live.yml` reads them about every quarter of an hour and keeps the result in one file on the branch `live`. GitHub may delay or skip a run, and pauses scheduled workflows in repositories without activity for 60 days. Buses and aircraft move too fast for this and need the live service in `api/live.mjs`.
 
 ## Run locally
 

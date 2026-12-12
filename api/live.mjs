@@ -50,7 +50,8 @@ function check(c, id) {
       return false;
     }
   };
-  if (c.by !== void 0 && (typeof c.by?.name !== "string" || !c.by.name || c.by.url !== void 0 && !web(c.by.url))) bad('"by" needs a name, and its "url" must be an https address');
+  if (c.by !== void 0 && ((c.by?.name === void 0 ? typeof c.by?.rights !== "string" : typeof c.by.name !== "string" || !c.by.name) || c.by.url !== void 0 && !web(c.by.url))) bad('"by" needs a name or a sentence under "rights", and its "url" must be an https address');
+  if (c.mail !== void 0 && !/^[\w.+-]+@[\w-]+(\.[\w-]+)+$/.test(c.mail)) bad('"mail" is an email address');
   if (c.home !== void 0 && !web(c.home)) bad('"home" must be an https address');
   if (c.repo !== void 0 && !web(c.repo)) bad('"repo" must be an https address');
   const n = c.newsletter;
@@ -794,6 +795,10 @@ async function load2(a) {
     pending.delete(id);
   }
 }
+async function once(ids) {
+  const rows = await Promise.all(feeds.filter((a) => ids.includes(a.id)).map(load2));
+  return { now: Date.now(), up: rows.flatMap((r) => r.up), ev: rows.flatMap((r) => r.ev), health: rows.map((r) => r.health) };
+}
 async function handler(req, res) {
   res.setHeader("Access-Control-Allow-Origin", "*");
   if (req.method !== "GET") {
@@ -807,5 +812,6 @@ async function handler(req, res) {
   res.end(JSON.stringify({ now: Date.now(), up: rows.flatMap((r) => r.up), ev: rows.flatMap((r) => r.ev), health: rows.map((r) => r.health) }));
 }
 export {
-  handler as default
+  handler as default,
+  once
 };
