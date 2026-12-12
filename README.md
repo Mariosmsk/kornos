@@ -1,0 +1,38 @@
+﻿# Living Kornos
+
+Explore Kornos (Κόρνος), a village in the foothills of Cyprus, through an interactive 3D map. Follow a road from the village centre to a picnic site, find a pottery workshop, or compare the model with photographs taken at street level.
+
+**Interface language** · Greek  
+**Platform** · Desktop and mobile browsers with WebGL  
+**Edition** · Static site for GitHub Pages
+
+## Explore the village
+
+- **Start with a landmark.** Search for a local place name or select a church, workshop or other point of interest to read its details.
+- **Look around.** Drag to move across the map, scroll to zoom and right-drag to rotate or tilt. On a touchscreen, use one finger to move and two to zoom or turn.
+- **Visit the streets.** Switch to walking mode and explore at ground level. Street photographs are available at selected locations.
+- **Check the sources.** Open the information panel to see where the map data comes from.
+
+## What changes over time?
+
+The village model, places and photographs are a snapshot. They change when a new edition is published. Weather and air quality depend on external services and may be unavailable. The 3D buildings are stylised, and the people and conversations are fictional.
+
+## Run locally
+
+This repository contains the published website. It needs no build step or API keys. From the repository root, serve the files over HTTP with Python 3.
+
+```sh
+python -m http.server 8000 --bind 127.0.0.1
+```
+
+Open [the local map](http://127.0.0.1:8000/). Opening index.html directly from the file system can prevent the browser from loading map tiles.
+
+## Publish on GitHub Pages
+
+Keep index.html, .nojekyll, .gitattributes and the asset folders at the repository root. In **Settings → Pages**, choose **Deploy from a branch**, select **main** and **/ (root)**, then save. Use the site URL shown by GitHub once deployment finishes.
+
+## Credits and licences
+
+Living Kornos is based on [Living Boston](https://github.com/RealMithrandir/living-boston). The [MIT licence](LICENSE.txt) covers the original code. See also the [Three.js licence](three-LICENSE.txt) and [font licences](fonts-LICENSE.txt).
+
+Map data, imagery, photographs and recordings have their own terms. See the [source and attribution register](licences.html) for the full credits, including OpenStreetMap contributors, Overture Maps Foundation, Copernicus and Mapillary contributors.
