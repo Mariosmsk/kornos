@@ -1,0 +1,7 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "installCommand": "",
+  "regions": ["fra1"],
+  "functions": { "api/live.mjs": { "maxDuration": 60 } }
+}
