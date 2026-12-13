@@ -139,6 +139,9 @@ var e=`# The map in English. Greek = English, one per line, without the full sto
 Σουβλάκια = Souvlaki
 Πιτσαρία = Pizzeria
 Φούρνος = Bakery
+Πόσιμο νερό = Drinking water
+Μηχάνημα πόσιμου νερού = Drinking-water machine
+Στη γωνία Ανεξαρτησίας και Αρτέμιδος. = On the corner of Anexartisias and Artemidos streets.
 Εστιατόριο = Restaurant
 Φαγητό στο χέρι = Takeaway
 Καφέ και εστιατόριο = Café and restaurant
