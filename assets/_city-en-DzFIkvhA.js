@@ -37,6 +37,7 @@ var e=`# The map in English. Greek = English, one per line, without the full sto
 !Μάριος Σ. Κυριάκου = Marios S. Kyriakou
 Χάρτης του Κόρνου = Map of Kornos
 Ο χάρτης βασίζεται στον κώδικα του Living Boston = The map is based on the code of Living Boston
+Έγινε χρήση QGIS για τα ανοικτά δεδομένα = QGIS was used for the open data
 Στις Πηγές θα βρεις τους παρόχους των δεδομένων και τους όρους χρήσης τους = Sources lists who provides the data and their terms of use
 Ανεξάρτητο πείραμα = An independent experiment
 Δεν συνδέεται με κανέναν πάροχο δεδομένων ούτε με τον Δήμο = Not affiliated with any data provider or with the Municipality
