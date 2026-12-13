@@ -1,10 +1,7 @@
 name: Live data
 # Weather stations, roadworks and motorway speeds, for browsers that may not ask for them. One file on the branch "live", replaced each time.
+# A spare, run by hand: the map reads api/live.mjs on Vercel (city/live.json).
 on:
-  schedule:
-    - cron: '4,19,34,49 * * * *'
-  push:
-    branches: [main]
   workflow_dispatch:
 permissions:
   contents: write

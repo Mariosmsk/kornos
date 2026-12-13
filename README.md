@@ -27,7 +27,7 @@ The map is in Greek. Press **EN** beside its title for English, or open the site
 
 ## Weather stations and roadworks
 
-A browser may not read the Department of Meteorology and CyNAP directly from another site. The workflow `.github/workflows/live.yml` reads them about every quarter of an hour and keeps the result in one file on the branch `live`. GitHub may delay or skip a run, and pauses scheduled workflows in repositories without activity for 60 days. Buses and aircraft move too fast for this and need the live service in `api/live.mjs`.
+A browser may not read the Department of Meteorology, CyNAP, the buses or the aircraft directly from another site. A small service on Vercel (`api/live.mjs`) reads them, and the map asks it every 15 seconds. Its address is in `city/live.json`. If Vercel is not used, empty `endpoint` there and run the workflow `.github/workflows/live.yml` by hand: it keeps the weather stations and roadworks in one file on the branch `live`.
 
 ## Run locally
 
