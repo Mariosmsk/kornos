@@ -3,5 +3,5 @@
   "framework": null,
   "installCommand": "",
   "regions": ["fra1"],
-  "functions": { "api/live.mjs": { "maxDuration": 60 } }
+  "functions": { "api/live.mjs": { "maxDuration": 60 }, "api/stops.mjs": { "maxDuration": 60 } }
 }
