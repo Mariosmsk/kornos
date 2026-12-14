@@ -20,6 +20,11 @@ var e=`# The map in English. Greek = English, one per line, without the full sto
 # bus stops, names from CyNAP
 Στάσεις λεωφορείων = Bus stops
 Στάση λεωφορείου = Bus stop
+Πάρκινγκ = Parking
+~Πάρκινγκ (\\d+) = Parking $1
+Χώρος στάθμευσης = Parking area
+Χώροι στάθμευσης = Parking
+κοντά = near
 γραμμές = routes
 !1 Απριλίου - Αρχιεπ. Μακαρίου Γ´ = 1 Apriliou - Archiep. Makariou C´
 1 Απριλίου - Γεωργίου Γρίβα Διγενή = 1 Apriliou - Georgiou Griva Digeni
