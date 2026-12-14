@@ -27,7 +27,7 @@ The map is in Greek. Press **EN** beside its title for English, or open the site
 
 ## Weather stations and roadworks
 
-A browser may not read the Department of Meteorology, CyNAP, the buses or the aircraft directly from another site. A small service on Vercel (`api/live.mjs`) reads them, and the map asks it every 15 seconds. Its address is in `city/live.json`. A second one (`api/stops.mjs`) reads the bus timetables (GTFS) for the next buses at each stop, and is kept for six hours. If Vercel is not used, empty `endpoint` there and run the workflow `.github/workflows/live.yml` by hand: it keeps the weather stations and roadworks in one file on the branch `live`.
+A browser may not read the Department of Meteorology, CyNAP, the buses, the aircraft, the fires (NASA FIRMS) or the lightning (EUMETSAT) directly from another site. A small service on Vercel (`api/live.mjs`) reads them, and the map asks it every 15 seconds. Its address is in `city/live.json`. A second one (`api/stops.mjs`) reads the bus timetables (GTFS) for the next buses at each stop, and is kept for six hours. If Vercel is not used, empty `endpoint` there and run the workflow `.github/workflows/live.yml` by hand: it keeps the weather stations and roadworks in one file on the branch `live`.
 
 ## Run locally
 

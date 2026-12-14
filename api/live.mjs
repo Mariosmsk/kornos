@@ -1,3 +1,4 @@
+import { inflateSync } from "node:zlib";
 // <define:__CITY__>
 var define_CITY_default = { air: { lat: 35.1, lon: 33.4, nm: 90 }, center: { lat: 34.9226, lon: 33.393 }, bounds: { south: 34.8417, west: 33.2944, north: 35.0035, east: 33.4916 }, tz: "Asia/Nicosia", id: "kornos", units: "metric" };
 
@@ -745,8 +746,127 @@ var aircraft_default = defineAdapter({
   }
 });
 
+// server/src/adapters/local/near.ts
+var WAYS = ["βόρεια", "βορειοανατολικά", "ανατολικά", "νοτιοανατολικά", "νότια", "νοτιοδυτικά", "δυτικά", "βορειοδυτικά"];
+function away(lat, lon) {
+  const c = CITY.center, dx = (lon - c.lon) * Math.cos(c.lat * Math.PI / 180), dy = lat - c.lat;
+  return { m: distM(lat, lon, c.lat, c.lon), way: WAYS[(Math.round(Math.atan2(dx, dy) / (Math.PI / 4)) + 8) % 8] };
+}
+var kilometres = (m) => {
+  const n = Math.max(1, Math.round(m / 1e3));
+  return `${n} ${n === 1 ? "χιλιόμετρο" : "χιλιόμετρα"}`;
+};
+// only a place on the map gets a mark; the rest is told in words
+var spot = (lat, lon) => inBounds(lat, lon) ? { lat, lon } : {};
+
+// Hot spots seen by the VIIRS satellites. 20 km keeps out the Vasilikos power station and cement works, which look like a fire every night.
+var FIRMS = "https://firms.modaps.eosdis.nasa.gov/data/active_fire/";
+var FIRE_M = 2e4;
+function hotspots(text, now) {
+  return csv(text).map((r) => {
+    const hm = r.acq_time.padStart(4, "0");
+    return { lat: +r.latitude, lon: +r.longitude, t: Date.parse(`${r.acq_date}T${hm.slice(0, 2)}:${hm.slice(2)}:00Z`), sure: r.confidence !== "low", mw: +r.frp };
+  }).filter((p) => p.sure && now - p.t < 864e5 && distM(p.lat, p.lon, CITY.center.lat, CITY.center.lon) <= FIRE_M);
+}
+function fires(points, now) {
+  const groups = [];
+  for (const p of points.sort((a, b) => a.t - b.t)) {
+    const g = groups.find((g2) => g2.some((q) => distM(p.lat, p.lon, q.lat, q.lon) < 1500));
+    if (g) g.push(p);
+    else groups.push([p]);
+  }
+  return groups.map((g) => {
+    const first = g[0], near = g.map((p) => ({ ...p, ...away(p.lat, p.lon) })).sort((a, b) => a.m - b.m)[0], t = g.at(-1).t, age = now - t;
+    return {
+      id: `firms:${first.lat.toFixed(3)},${first.lon.toFixed(3)}:${first.t / 6e4}`,
+      kind: "wildfire",
+      source: "firms",
+      basis: "observed",
+      title: near.m < 1500 ? "Πιθανή φωτιά μέσα ή δίπλα στον Κόρνο" : `Πιθανή φωτιά ${kilometres(near.m)} ${near.way} του Κόρνου`,
+      detail: "Ο δορυφόρος είδε κάτι πολύ ζεστό. Μπορεί να είναι και καύση κλαδιών. Δεν είναι επίσημη ειδοποίηση. Αν δεις φωτιά, κάλεσε το 112 ή το 1407.",
+      ...spot(near.lat, near.lon),
+      t,
+      start: t,
+      severity: age < 216e5 && near.m < 6e3 ? 3 : age < 432e5 ? 2 : 1,
+      url: "https://firms.modaps.eosdis.nasa.gov/map/",
+      expires: t + 864e5,
+      props: {}
+    };
+  });
+}
+var firms_default = defineAdapter({
+  id: "firms",
+  intervalMs: 6e5,
+  async poll(ctx) {
+    const now = Date.now(), files = (await Promise.allSettled([["noaa-20-viirs-c2", "J1"], ["noaa-21-viirs-c2", "J2"], ["suomi-npp-viirs-c2", "SUOMI"]].map(([dir, f]) => ctx.text(`${FIRMS}${dir}/csv/${f}_VIIRS_C2_Europe_24h.csv`)))).filter((r) => r.status === "fulfilled" && /\n\S/.test(r.value)).map((r) => r.value);
+    if (!files.length) throw new Error("no fire file with rows in it");
+    ctx.setEvents(fires(files.flatMap((f) => hotspots(f, now)), now));
+  }
+});
+
+// Lightning seen by the imager on Meteosat-12: a small picture every five minutes, where a pixel with colour is a flash.
+var LI = "https://view.eumetsat.int/geoserver/mtg_fd/li_afa/wms?service=WMS";
+var FLASH_M = 5e4;
+var PX = 80;
+function rgba(png) {
+  const w = png.readUInt32BE(16), h = png.readUInt32BE(20), parts = [];
+  if (png.readUInt32BE(0) !== 2303741511 || png[24] !== 8 || png[25] !== 6 || png[28]) throw new Error("not the kind of picture expected");
+  for (let i = 8; i < png.length; i += 12 + png.readUInt32BE(i)) if (png.toString("latin1", i + 4, i + 8) === "IDAT") parts.push(png.subarray(i + 8, i + 8 + png.readUInt32BE(i)));
+  const raw = inflateSync(Buffer.concat(parts)), n = w * 4, out = Buffer.alloc(n * h);
+  for (let y = 0; y < h; y++) {
+    const f = raw[y * (n + 1)];
+    for (let x = 0; x < n; x++) {
+      const a = x > 3 ? out[y * n + x - 4] : 0, b = y ? out[(y - 1) * n + x] : 0, c = x > 3 && y ? out[(y - 1) * n + x - 4] : 0;
+      const p = a + b - c, pa = Math.abs(p - a), pb = Math.abs(p - b), pc = Math.abs(p - c);
+      out[y * n + x] = raw[y * (n + 1) + 1 + x] + [0, a, b, a + b >> 1, pa <= pb && pa <= pc ? a : pb <= pc ? b : c][f];
+    }
+  }
+  return { w, h, out };
+}
+function nearestFlash(png, box) {
+  const { w, h, out } = rgba(png);
+  let best = null;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (out[(y * w + x) * 4 + 3] > 127) {
+    const lat = box.north - (y + 0.5) / h * (box.north - box.south), lon = box.west + (x + 0.5) / w * (box.east - box.west), a = away(lat, lon);
+    if (a.m <= FLASH_M && (!best || a.m < best.m)) best = { lat, lon, ...a };
+  }
+  return best;
+}
+var lightning_default = defineAdapter({
+  id: "eumetsat-li",
+  intervalMs: 18e4,
+  async poll(ctx) {
+    const last = Date.parse(/<Dimension name="time"[^>]*>[^<]*\/([^/<]+)\/PT5M</.exec(await ctx.text(LI + "&version=1.3.0&request=GetCapabilities"))?.[1] ?? ""), now = Date.now();
+    if (!(now - last < 36e5)) throw new Error("no recent lightning picture");
+    const c = CITY.center, dy = FLASH_M / 111e3, dx = dy / Math.cos(c.lat * Math.PI / 180), box = { south: c.lat - dy, north: c.lat + dy, west: c.lon - dx, east: c.lon + dx };
+    const frame = async (ago) => {
+      const t = last - ago * 6e4, png = await ctx.buffer(`${LI}&version=1.1.1&request=GetMap&layers=li_afa&styles=&srs=EPSG:4326&bbox=${box.west},${box.south},${box.east},${box.north}&width=${PX}&height=${PX}&format=image/png&transparent=true&time=${new Date(t).toISOString()}`), hit = nearestFlash(png, box);
+      return hit && { ...hit, t };
+    };
+    const closest = (a) => a.filter(Boolean).sort((p, q) => p.m - q.m)[0];
+    const frames = await Promise.all([0, 5, 10, 20, 25, 30].map(frame)), hit = closest(frames.slice(0, 3)), before = closest(frames.slice(3));
+    if (!hit) return ctx.setEvents([]);
+    const t = Math.max(...frames.slice(0, 3).filter(Boolean).map((f) => f.t)), trend = !before ? "" : before.m - hit.m > 5e3 ? ", πλησιάζουν" : hit.m - before.m > 5e3 ? ", απομακρύνονται" : "";
+    ctx.setEvents([{
+      id: `eumetsat-li:${Math.floor(t / 108e5)}`,
+      kind: "lightning",
+      source: "eumetsat-li",
+      basis: "observed",
+      title: hit.m < 6e3 ? "Κεραυνοί πάνω από τον Κόρνο ή πολύ κοντά" : `Κεραυνοί ${kilometres(hit.m)} ${hit.way} του Κόρνου${trend}`,
+      detail: "Τους είδε ο δορυφόρος Meteosat. Η εικόνα του φτάνει με καθυστέρηση. Η απόσταση είναι κατά προσέγγιση.",
+      ...spot(hit.lat, hit.lon),
+      t,
+      start: t,
+      severity: hit.m < 2e4 ? 2 : 1,
+      url: "https://view.eumetsat.int/productviewer?v=default",
+      expires: t + 27e5,
+      props: {}
+    }]);
+  }
+});
+
 // tools/kornos-live.mjs
-var feeds = [cyprus_buses_default, aircraft_default, ...cynap_default.filter((a) => ["cynap-speeds", "cynap-events"].includes(a.id)), local_default.find((a) => a.id === "dom-stations")];
+var feeds = [cyprus_buses_default, aircraft_default, ...cynap_default.filter((a) => ["cynap-speeds", "cynap-events"].includes(a.id)), local_default.find((a) => a.id === "dom-stations"), firms_default, lightning_default];
 var references = /* @__PURE__ */ new Map();
 var cache = /* @__PURE__ */ new Map();
 var pending = /* @__PURE__ */ new Map();
