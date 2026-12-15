@@ -16,7 +16,7 @@ const TOP = 42, ROUGH = 11, BACK = 7, CORNER = 7.5; // m/s on tar, off it, in re
 export class Drive {
   on = false; v = 0; yaw = 0; x = 0; z = 0; y = 0; steer = 0; lean = 0; dip = 0; rise = 0; roll = 0; gas = 0; damage = 0; wrecked = false;
   self = { x: 0, z: 0, fx: 0, fz: -1, half: 2.2 };
-  camYaw = 0; look = 0; lift = 0; azWas = 0; pitchWas = 0; touched = 0; reach = 7; zoomed = 1; view = 0; pick = 0; parked = null; thud = 0; hud = 0;
+  camYaw = 0; look = 0; lift = 0; azWas = 0; pitchWas = 0; touched = 0; reach = 7; zoomed = 1; view = 0; pick = 0; parked = null; thud = 0; hud = 0; walls = new Map();
 
   constructor(o) {
     Object.assign(this, o); // en, U, walk, cars, sound, under, X, Y, said, street, say
@@ -39,6 +39,7 @@ export class Drive {
       X('div', {}, pad('arrowleft', '◀', 'Turn left'), pad('arrowright', '▶', 'Turn right')),
       X('div', {}, pad('arrowdown', '▼', 'Brake and reverse'), pad('arrowup', '▲', 'Accelerate')));
     document.getElementById('ui').append(this.el, this.pads);
+    rig.blocked = (x, z) => this.wall(x, z);
     const ended = rig.onWalkEnd;
     rig.onWalkEnd = () => { ended?.(); this.ended(); };
     addEventListener('keydown', e => this.key(e), true);
@@ -99,7 +100,15 @@ export class Drive {
   tar(x, z) { if (this.walk.paved(x, z)) return true; const n = this.nearest(x, z); return !!n && n.d < n.w / 2 + .6; }
   // where the car may go: the road and a little of its shoulder, so that a corner can be cut; anywhere while jars are hunted
   open(x, z) { if (this.free) return true; if (this.walk.paved(x, z)) return true; const n = this.nearest(x, z); return !!n && n.d < n.w / 2 + 2.2; }
-  wall(x, z) { return this.walk.hit(x, z) && !this.walk.paved(x, z); }
+  // a house; where the map draws a road over the edge of one, the road stays open
+  wall(x, z) {
+    if (!this.walk.hit(x, z)) return false;
+    if (!this.grid()) return true;
+    const k = Math.floor(x) + ',' + Math.floor(z);
+    let w = this.walls.get(k);
+    if (w === undefined) { const n = this.nearest(Math.floor(x) + .5, Math.floor(z) + .5); this.walls.set(k, w = !(n && n.d < n.w / 2 + .3)); }
+    return w;
+  }
   // the proper lane of the road nearest to a point, along the way one is looking
   lane(x, z, az) {
     const n = this.nearest(x, z, 40), t = this.cars.traffic;
@@ -258,7 +267,7 @@ export class Drive {
     const now = performance.now();
     if (now - this.thud < 220) return;
     this.thud = now; this.sound.bump();
-    this.damage = Math.min(1, this.damage + Math.max(0, k - 3) * .05);
+    this.damage = Math.min(1, this.damage + Math.max(0, k - 3) * .02);
     this.dentU.value = this.damage;
     if (this.damage >= 1 && !this.wrecked) this.wreck();
   }
@@ -383,11 +392,12 @@ export class Drive {
     w.to = undefined; w.x = this.x; w.z = this.z; w.az = this.azWas = az; w.pitch = this.pitchWas = 0;
     cam.up.set(0, 1, 0);
     if (view) {
-      const el = clamp(view[1] + this.lift, 2, 75) * RAD, far = view[0] * this.zoomed;
+      let el = clamp(view[1] + this.lift, 2, 75) * RAD; const far = view[0] * this.zoomed;
       // nearer when a house stands between
       let free = far;
-      for (let d = 2.5; d < far; d += .5) if (this.wall(this.x - sx * d * Math.cos(el), this.z - sz * d * Math.cos(el)) && Math.sin(el) * d < 6) { free = Math.max(3.2, d - .6); break; }
+      for (let d = 2.5; d < far; d += .5) if (this.wall(this.x - sx * d * Math.cos(el), this.z - sz * d * Math.cos(el)) && Math.sin(el) * d < 6) { free = Math.max(Math.min(far, 4.8), d - .6); break; }
       this.reach += (free - this.reach) * (dt ? 1 - Math.exp(-dt * (free < this.reach ? 14 : 2.5)) : 1);
+      el = Math.max(el, Math.min(75 * RAD, el + clamp(1 - this.reach / far, 0, 1) * 45 * RAD)); // and from higher up, to see over the car
       const r = this.reach, x = this.x - sx * r * Math.cos(el), z = this.z - sz * r * Math.cos(el);
       const y = Math.max(this.y + 1.1 + r * Math.sin(el), this.ground(x, z) + .7);
       cam.position.set(x, y, z); w.eye = y;

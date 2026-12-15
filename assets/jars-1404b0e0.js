@@ -1,7 +1,9 @@
 // The Kouza Hunt (Κυνήγι Κούζας) of Living Kornos. © 2026 Marios S. Kyriakou. All rights reserved. See COPYRIGHT.
-// Little jars stand all over the village: on its roads, and off them in the fields and among the trees. One gathers them on foot or with the car, stage after stage, each with ten more than the last.
-const KEY = 'kouzakia', STEP = 10, STAGES = 10, RAD = Math.PI / 180, POOL = 24, SEEN = 450, PINS = 40;
-const OFF = .4; // share of the jars that stand off the roads
+// Ten little jars are hidden in the village, each near a place that its people know. One finds them by a clue, on foot or with the car; an arrow shows the way only when help is asked for.
+const KEY = 'kouzakia', SAVE = KEY + '.v2', TOTAL = 10, RAD = Math.PI / 180, SEEN = 200;
+const CENTRE = 350, REACH = 1050, NEAR = 6; // metres from the old church; NEAR of the jars stand in the centre, the others further out
+const BY = 65, GAP = 45; // a jar is at most so far from its place, and at least so far from the next jar
+const DULL = /^(Ανακύκλωση|Πάρκινγκ|Πόσιμο|Διαμέρισμα)/; // no one would name these to show the way
 const FOOT = 2.6, CAR = 3.4; // metres within which a jar is picked up
 // where the picture can be posted from a computer: it is pasted or added there, as these pages take no picture from another site
 const NETS = { Facebook: 'https://www.facebook.com/', LinkedIn: 'https://www.linkedin.com/feed/?shareActive=true', Instagram: 'https://www.instagram.com/' };
@@ -10,9 +12,6 @@ const CERTS = 'https://kornos-kouza.mariosmsk.workers.dev/';
 const SHARE = { Facebook: 'https://www.facebook.com/sharer/sharer.php?u=', LinkedIn: 'https://www.linkedin.com/sharing/share-offsite/?url=' };
 const turn = a => ((a + 180) % 360 + 360) % 360 - 180;
 const clock = s => { s = Math.floor(s); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, two = n => String(n).padStart(2, '0'); return (h ? h + ':' + two(m) : m) + ':' + two(s % 60); };
-const total = stage => STEP * stage;
-const before = stage => STEP * stage * (stage - 1) / 2; // jars of all the stages before this one
-const rng = s => () => { s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 const JAR = 'M9 1h9v3l-1.500 2.500c5.500 1.500 8 6 8 11 0 6-3.500 10-6.500 13.500h-9C6 27.500 2.500 23.500 2.500 17.500c0-5 2.500-9.500 8-11L9 4zM4.500 8C2 8.500.5 11 .5 14h1.800c.2-2.300 1.500-4 3.500-5zM22.500 8c2.500.5 4 3 4 6h-1.800c-.2-2.300-1.500-4-3.500-5z';
 
 export class Jars {
@@ -21,25 +20,25 @@ export class Jars {
   constructor(o) {
     Object.assign(this, o); // en, walk, drive, sound, model, X, Y, say, home, lang, quiet, street, places
     const { X } = this;
-    try { const s = JSON.parse(localStorage.getItem(KEY) ?? 'null'); if (s?.stage >= 1 && s.stage <= STAGES && Array.isArray(s.got)) this.st = s; this.name = localStorage.getItem(KEY + '.name') ?? ''; } catch {}
+    try { const s = JSON.parse(localStorage.getItem(SAVE) ?? 'null'); if (s?.spots?.length === TOTAL && Array.isArray(s.got) && Array.isArray(s.aided)) this.st = s; localStorage.removeItem(KEY); this.name = localStorage.getItem(KEY + '.name') ?? ''; } catch {}
     this.arrow = X('span', { class: 'arrow', 'aria-hidden': 'true' }, '➤');
-    this.stage = X('b'); this.count = X('span', { class: 'n' }); this.time = X('span', { class: 'time' }); this.far = X('span', { class: 'far' });
+    this.count = X('span', { class: 'n' }); this.time = X('span', { class: 'time' }); this.far = X('span', { class: 'far' });
     this.bar = X('i');
     this.clue = X('p', { class: 'clue', 'aria-live': 'polite' });
     this.go = X('div', { class: 'go' }, X('p', {}, 'Go down to the street to gather them:'),
       X('button', { onclick: () => this.move('foot') }, 'Walk'), X('button', { onclick: () => this.move('car') }, 'Drive'));
-    // one thin line, so that the road stays in sight; the clue and the buttons open under it
-    this.more = X('button', { class: 'more', 'aria-label': 'Clue', 'aria-expanded': 'false', onclick: () => { this.unfold(this.fold.hidden); this.more.blur(); } }, X('span', {}, 'Clue'), X('i', { 'aria-hidden': 'true' }, '▾'));
+    // one thin line and the clue, so that the road stays in sight; the other buttons open under them
+    this.more = X('button', { class: 'more', 'aria-label': 'Options', 'aria-expanded': 'false', onclick: () => { this.unfold(this.fold.hidden); this.more.blur(); } }, X('i', { 'aria-hidden': 'true' }, '▾'));
+    this.ask = X('button', { class: 'ask1', title: 'Show me the way', onclick: () => { this.help(); this.ask.blur(); } }, 'Help');
     this.swap = X('button', { onclick: () => { this.move(this.drive.on ? 'foot' : 'car'); this.unfold(false); } });
-    this.fold = X('div', { class: 'fold-in', hidden: true },
-      X('div', { class: 'row small' }, this.stage, this.time, X('button', { class: 'end', onclick: () => this.finish() }, 'End game')), this.clue,
-      this.aid = X('div', { class: 'ends' }, X('button', { onclick: () => this.other() }, 'Another one'), X('button', { title: 'Take me near', onclick: () => this.help() }, 'Help'),
-        this.swap, X('button', { onclick: () => { this.unfold(false); this.drive.on ? this.drive.stop() : this.walk.stop(); } }, 'From above')));
+    this.aid = X('div', { class: 'ends' }, X('button', { onclick: () => this.other() }, 'Another one'), this.swap,
+      X('button', { onclick: () => { this.unfold(false); this.drive.on ? this.drive.stop() : this.walk.stop(); } }, 'From above'));
+    this.fold = X('div', { class: 'fold-in', hidden: true }, this.aid, X('div', { class: 'ends' }, this.time, X('button', { class: 'end', onclick: () => this.finish() }, 'End game')));
     this.hud = X('section', { class: 'kzhud', hidden: true },
-      X('div', { class: 'row' }, X('span', { class: 'kzjar' }), this.count, this.arrow, this.far, this.more),
-      X('div', { class: 'kzbar' }, this.bar), this.go, this.fold);
+      X('div', { class: 'row' }, X('span', { class: 'kzjar' }), this.count, this.arrow, this.far, this.ask, this.more),
+      X('div', { class: 'kzbar' }, this.bar), this.go, X('div', { class: 'under' }, this.clue, this.fold));
     this.drive.el.querySelector('.more').addEventListener('click', () => this.unfold(false));
-    this.marks = X('div', { class: 'kzpins', 'aria-hidden': 'true' }); this.pins = [];
+    this.marks = X('div', { class: 'kzpins', 'aria-hidden': 'true' });
     this.card = X('section', { class: 'kzcard', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Kouza Hunt', hidden: true });
     this.card.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Escape') this.shut(); });
     document.getElementById('ui').prepend(this.marks); document.getElementById('ui').append(this.hud, this.card);
@@ -47,9 +46,10 @@ export class Jars {
   }
 
   t(s, ...v) { let r = this.Y(s); for (const x of v) r = r.replace('{}', x); return r; }
-  get found() { return this.st ? before(this.st.stage) + this.st.got.length : 0; }
-  get cleared() { return this.st ? this.st.stage - (this.st.got.length < total(this.st.stage) ? 1 : 0) : 0; }
-  keep() { try { this.st ? localStorage.setItem(KEY, JSON.stringify(this.st)) : localStorage.removeItem(KEY); } catch {} }
+  get found() { return this.st?.got.length ?? 0; }
+  get done() { return this.found >= TOTAL; }
+  get helped() { return this.st.aided.includes(this.close?.i); }
+  keep() { try { this.st ? localStorage.setItem(SAVE, JSON.stringify(this.st)) : localStorage.removeItem(SAVE); } catch {} }
 
   // --- cards
   show(...parts) {
@@ -61,30 +61,34 @@ export class Jars {
   shut() { this.card.hidden = true; document.body.classList.remove('kzopen'); }
   toggle() { this.card.hidden ? this.menu() : this.shut(); }
   menu() {
-    const { X } = this, s = this.st, some = this.found > 0, over = s && this.cleared >= STAGES;
+    const { X } = this, some = !!this.st;
     this.quiet?.();
-    if (over) return this.certificate();
+    if (this.done) return this.certificate();
     const ways = (foot, car) => [X('button', { class: 'pri', onclick: foot }, 'On foot'), X('button', { class: 'pri', onclick: car }, 'By car')];
     this.show(X('span', { class: 'kzjar big' }), X('h2', {}, 'Kouza Hunt'),
-      X('p', {}, 'Little clay jars are hidden all over the village. Gather them on foot or by car. Some are off the roads, in the fields and among the trees: the car can go there too.'),
-      X('p', {}, 'An arrow shows the way to each jar, with the metres. Press ▾ for a clue, for another jar, or for help to go near it.'),
-      X('p', { class: 'dim' }, this.t('Stage 1 has {} jars, and every next stage has {} more.', STEP, STEP)),
-      some ? X('p', { class: 'kzat' }, this.t('You are at stage {}: {} of {} jars.', s.stage, s.got.length, total(s.stage))) : null,
+      X('p', {}, this.t('{} little clay jars are hidden in the village. Can you find them all?', TOTAL)),
+      X('p', {}, 'For each one you get a clue that the people of Kornos will know: the place it is near, and the street.'),
+      X('p', { class: 'dim' }, 'If you cannot find it, press Help and an arrow shows the way. Your certificate will say how many times you needed help.'),
+      some ? X('p', { class: 'kzat' }, this.t('You have found {} of {} jars.', this.found, TOTAL)) : null,
       X('h3', {}, some ? 'Continue' : 'Start the game'),
       X('div', { class: 'acts2' }, ways(() => this.play('foot'), () => this.play('car'))),
-      some ? X('div', { class: 'links' }, X('button', { onclick: () => this.certificate() }, 'Certificate'), X('button', { onclick: () => this.again() }, 'New game')) : null);
+      some ? X('div', { class: 'links' }, this.found ? X('button', { onclick: () => this.certificate() }, 'Certificate') : null, X('button', { onclick: () => this.again() }, 'New game')) : null);
   }
+  fresh() { this.leave(); this.st = null; this.keep(); this.menu(); }
   again() {
     const { X } = this;
     this.show(X('h2', {}, 'New game?'), X('p', {}, this.t('The {} jars you have gathered will be lost.', this.found)),
-      X('div', { class: 'acts2' }, X('button', { class: 'pri', onclick: () => { this.leave(); this.st = null; this.keep(); this.menu(); } }, 'New game'), X('button', { onclick: () => this.menu() }, 'Back')));
+      X('div', { class: 'acts2' }, X('button', { class: 'pri', onclick: () => this.fresh() }, 'New game'), X('button', { onclick: () => this.menu() }, 'Back')));
   }
 
   // --- play
   play(way) {
-    const fresh = !this.st;
-    if (fresh) this.st = { stage: 1, got: [], time: 0, car: 0, foot: 0, help: 0, seed: Math.random() * 2 ** 31 | 0 };
-    if (!this.lay()) { if (fresh) this.st = null; return this.say(this.Y('The roads are still loading. Try again in a moment.')); }
+    if (!this.st) {
+      const spots = this.hide();
+      if (!spots) return this.say(this.Y('The roads are still loading. Try again in a moment.'));
+      this.st = { spots, got: [], aided: [], time: 0, car: 0, foot: 0 };
+    }
+    this.spots = this.st.spots.map(([x, z, rx, rz, wild], i) => ({ i, x, z, rx, rz, wild: !!wild, y: this.en.city.height(x, z) })); this.close = null; this.due = 0;
     this.keep(); this.shut(); this.on = this.drive.free = true; this.hud.hidden = false; document.body.classList.add('kzplay');
     if (way) this.move(way);
     this.tell(); this.brief();
@@ -106,7 +110,7 @@ export class Jars {
     else if (drive.on) drive.stop(true);
     else if (!en.rig.walk) { const at = drive.lane(this.home.x, this.home.z, this.home.az); en.rig.goal.dist > 900 && at ? walk.start(at.x, at.z, at.az) : walk.start(); }
   }
-  leave() { this.keep(); this.on = this.drive.free = false; this.hud.hidden = true; document.body.classList.remove('kzplay', 'kznew'); this.drive.unfold(false); for (const j of this.pool) j.visible = false; this.marks.replaceChildren(); this.pins = []; }
+  leave() { this.keep(); this.on = this.drive.free = false; this.hud.hidden = true; document.body.classList.remove('kzplay', 'kznew'); this.drive.unfold(false); for (const j of this.pool) j.visible = false; if (this.pin) this.pin.style.display = 'none'; }
   finish() { this.leave(); this.found ? this.certificate() : this.menu(); }
   // one jar is looked for at a time: the closest, until it is found or another one is asked for
   aim(left) {
@@ -121,107 +125,91 @@ export class Jars {
     const far = p => Math.hypot(p.x - g.x, p.z - g.z);
     this.close = rest.reduce((a, b) => far(b) < far(a) ? b : a); this.due = 0; this.hint();
   }
-  // where it is, in words: the street, and how far it is from a place that has a name
+  // where it is, in words: a place that people know, towards which other place, and the street
   hint() {
     const p = this.close;
     if (!p) return;
-    const parts = [], road = this.street(p.rx, p.rz);
-    let by = null;
-    for (const q of this.places()) { const d = Math.hypot(q.x - p.x, q.z - p.z); if (q.n && q.n.length < 40 && d < 160 && (!by || d < by.d)) by = { n: q.n, d, x: q.x, z: q.z }; }
+    const all = this.known(), far = q => Math.hypot(q.x - p.x, q.z - p.z), by = all.reduce((a, b) => far(b) < far(a) ? b : a), d = far(by);
+    const to = (a, b) => Math.atan2(b.x - a.x, a.z - b.z) / RAD, parts = [];
+    if (d < 13) parts.push(this.t('Right next to: “{}”.', this.Y(by.n)));
+    else {
+      // the nearest place that lies the same way
+      let on = null;
+      for (const q of all) { const e = Math.hypot(q.x - by.x, q.z - by.z); if (e > d + 8 && e < 260 && Math.abs(turn(to(by, q) - to(by, p))) < 32 && (!on || e < on.e)) on = { n: q.n, e }; }
+      const m = Math.round(d / 5) * 5;
+      parts.push(on ? this.t('Near: “{}”, {} m towards: “{}”.', this.Y(by.n), m, this.Y(on.n)) : this.t('Near: “{}”, {} m {}.', this.Y(by.n), m, this.way(p.x - by.x, p.z - by.z)));
+    }
+    const road = this.street(p.rx, p.rz);
     if (road) parts.push(this.t('Street: {}.', this.Y(road)));
-    if (by) parts.push(by.d < 15 ? this.t('Next to “{}”.', this.Y(by.n)) : this.t('{} m {} of “{}”.', Math.round(by.d / 5) * 5, this.way(p.x - by.x, p.z - by.z), this.Y(by.n)));
-    if (!by) parts.push(this.t('{} m {} of the old church.', Math.round(Math.hypot(p.x - this.home.x, p.z - this.home.z) / 10) * 10, this.way(p.x - this.home.x, p.z - this.home.z)));
-    parts.push(this.Y(p.wild ? 'It is off the road.' : 'It is on the road.'));
+    parts.push(this.Y(p.wild ? 'A little off the road.' : 'It is on the road.'));
     this.clue.textContent = parts.join(' ');
   }
+  known() { return this.places().filter(q => q.n && q.n.length < 44 && !DULL.test(q.n)); }
   way(x, z) { return this.Y(['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'][Math.round(Math.atan2(x, -z) / RAD / 45 + 8) % 8]); }
-  // to the road near that jar, looking at it
+  // the arrow, the metres and a sign over this jar
   help() {
-    const { drive, walk, en } = this, w = en.rig.walk, p = this.close;
-    if (!w || !p) return;
-    this.st.help = (this.st.help || 0) + 1; this.keep();
-    const t = drive.cars.traffic, n = drive.nearest(p.rx, p.rz), r = t.roads[n.road];
-    if (drive.on) {
-      const up = n.s > 16, s = up ? n.s - 16 : Math.min(r.L - 1, n.s + 16), q = t.spot(n.road, s, up ? 1 : -1, 0);
-      return drive.place({ x: q.x, z: q.z, az: Math.atan2(q.fx, -q.fz) / RAD });
-    }
-    let x = p.rx, z = p.rz;
-    if (!p.wild) { const q = t.spot(n.road, n.s > 11 ? n.s - 11 : Math.min(r.L - 1, n.s + 11), 1, 0); x = q.x; z = q.z; }
-    walk.start(x, z, Math.atan2(p.x - x, z - p.z) / RAD);
+    if (!this.close || this.helped) return;
+    this.st.aided.push(this.close.i); this.keep(); this.due = 0;
   }
-  // a small sign over each of the nearest jars, seen through the houses; over all of them from the air
-  mark(left, w) {
-    const list = left.slice(0, w ? 3 : PINS), cam = this.en.rig.cam;
-    if (w && !list.some(e => e[1] === this.close)) list.push(left.find(e => e[1] === this.close));
-    while (this.pins.length < list.length) { const b = this.X('b'), e = this.X('span', { class: 'kzpin' }, this.X('i'), b); this.marks.append(e); this.pins.push({ e, b }); }
-    const v = this.at ??= this.pool[0].position.clone();
-    this.pins.forEach((m, i) => {
-      const p = list[i];
-      if (p) v.set(p[1].x, p[1].y + (w ? 1.7 : 3), p[1].z).project(cam);
-      const show = !!p && (!w || p[0] > 5) && v.z < 1 && Math.abs(v.x) < 1 && Math.abs(v.y) < 1;
-      if (m.show !== show) { m.show = show; m.e.style.display = show ? '' : 'none'; }
-      if (!show) return;
-      m.e.style.transform = `translate(${((v.x + 1) / 2 * innerWidth).toFixed(1)}px,${((1 - v.y) / 2 * innerHeight).toFixed(1)}px) translate(-50%,-100%)`;
-      const s = w ? Math.round(p[0]) + (this.lang === 'el-GR' ? ' μ.' : ' m') : '';
-      if (m.s !== s) { m.s = s; m.b.textContent = s; }
-    });
+  // a small sign over the jar that help was asked for, seen through the houses
+  mark(w) {
+    const p = this.helped ? this.close : null, v = this.at ??= this.pool[0].position.clone();
+    if (!this.pin) { this.pinm = this.X('b'); this.pin = this.X('span', { class: 'kzpin' }, this.X('i'), this.pinm); this.marks.append(this.pin); }
+    if (p) v.set(p.x, p.y + (w ? 1.7 : 3), p.z).project(this.en.rig.cam);
+    const d = p && w ? Math.hypot(p.x - w.x, p.z - w.z) : 0, show = !!p && (!w || d > 5) && v.z < 1 && Math.abs(v.x) < 1 && Math.abs(v.y) < 1;
+    this.pin.style.display = show ? '' : 'none';
+    if (!show) return;
+    this.pin.style.transform = `translate(${((v.x + 1) / 2 * innerWidth).toFixed(1)}px,${((1 - v.y) / 2 * innerHeight).toFixed(1)}px) translate(-50%,-100%)`;
+    const s = w ? this.t('{} m', Math.round(d)) : '';
+    if (this.pinm.textContent !== s) this.pinm.textContent = s;
   }
   pick(i) {
     const s = this.st;
     const how = this.drive.on ? 'car' : 'foot';
     s[how] = (s[how] || 0) + 1; s.got.push(i); this.keep(); this.sound.chime(1); this.hud.classList.remove('hit'); void this.hud.offsetWidth; this.hud.classList.add('hit');
     this.tell();
-    if (s.got.length >= total(s.stage)) this.won();
-  }
-  won() {
-    const { X } = this, s = this.st;
-    this.leave(); this.sound.chime(3);
-    if (s.stage >= STAGES) return this.certificate();
-    const done = s.stage, next = way => { this.st = { ...s, stage: done + 1, got: [], seed: Math.random() * 2 ** 31 | 0 }; this.play(way); };
-    this.show(X('span', { class: 'kzjar big' }), X('h2', {}, this.t('Well done! Stage {} is complete.', done)),
-      X('p', {}, this.t('You have gathered {} jars in all. The next stage has {}.', this.found, total(done + 1))),
-      X('p', { class: 'kzat' }, this.t('Time: {}', clock(s.time || 0))),
-      X('div', { class: 'acts2' }, X('button', { class: 'pri', onclick: () => next() }, 'Next stage'), X('button', { onclick: () => this.certificate() }, 'Stop and get the certificate')));
-    this.next = next;
+    if (this.done) { this.leave(); this.sound.chime(3); this.certificate(); }
   }
 
-  // --- where the jars stand: on the roads joined to the centre and around them, spread out, always the same for one seed
-  lay() {
-    const t = this.drive.cars.traffic, { home, walk, st } = this, n = total(st.stage), rnd = rng(st.seed), near = this.drive.nearest(home.x, home.z, 4);
-    if (!t || !near) return false;
-    const joined = new Set([near.road]), line = [near.road];
+  // --- where the jars are hidden: each near another known place, on the roads joined to the centre or a little off them
+  hide() {
+    const t = this.drive.cars.traffic, { home, walk } = this, start = this.drive.nearest(home.x, home.z, 4), known = this.known();
+    if (!t || !start || known.length < 15) return null;
+    const joined = new Set([start.road]), line = [start.road], from = (x, z) => Math.hypot(x - home.x, z - home.z);
     while (line.length) for (const w of t.roads[line.pop()].ways) if (!joined.has(w.to)) { joined.add(w.to); line.push(w.to); }
-    let all = [], wild = [];
-    for (let reach = 170 + 45 * st.stage; reach < 2500; reach += 60) {
-      all = []; wild = [];
-      for (const i of joined) {
-        const r = t.roads[i];
-        if (r.m === 31 || r.m === 32) continue; // not on the motorway
-        for (let d = 6; d < r.L - 4; d += 9) {
-          const p = t.spot(i, d, r.one || rnd() < .5 ? 1 : -1, 0);
-          if (Math.hypot(p.x - home.x, p.z - home.z) < reach && !walk.hit(p.x, p.z)) {
-            all.push([p.x, p.z]);
-            // off the road: straight out from it, with nothing in between, so that it can always be reached on foot
-            const far = 9 + rnd() * 32, s = rnd() < .5 ? 1 : -1, ux = -p.fz * s, uz = p.fx * s, x = p.x + ux * far, z = p.z + uz * far;
-            let free = !this.drive.tar(x, z) && (this.drive.nearest(x, z)?.d ?? 0) > 7;
-            for (let k = 1; free && k <= far + 1.5; k += .5) free = !walk.hit(p.x + ux * k, p.z + uz * k);
-            if (free) wild.push([x, z, p.x, p.z]);
-          }
-        }
+    const spots = new Map(known.filter(q => from(q.x, q.z) < REACH).map(q => [q, []]));
+    const put = (x, z, rx, rz, wild) => {
+      if (from(x, z) < 35) return; // not in front of one at the start
+      let by = null, d = BY;
+      for (const q of known) { const e = Math.hypot(q.x - x, q.z - z); if (e < d) { d = e; by = q; } }
+      spots.get(by)?.push([x, z, rx, rz, wild].map(v => Math.round(v * 100) / 100));
+    };
+    for (const i of joined) {
+      const r = t.roads[i];
+      if (r.m === 31 || r.m === 32) continue; // not on the motorway
+      for (let d = 6; d < r.L - 4; d += 7) {
+        const p = t.spot(i, d, r.one || Math.random() < .5 ? 1 : -1, 0);
+        if (from(p.x, p.z) > REACH + BY || walk.hit(p.x, p.z)) continue;
+        put(p.x, p.z, p.x, p.z, 0);
+        // off the road: straight out from it, with nothing in between, so that it can always be reached
+        const far = 8 + Math.random() * 18, s = Math.random() < .5 ? 1 : -1, ux = -p.fz * s, uz = p.fx * s, x = p.x + ux * far, z = p.z + uz * far;
+        let free = (this.drive.nearest(x, z)?.d ?? 0) > 7;
+        for (let k = 1; free && k <= far + 1.5; k += .5) for (const q of [-1.3, 0, 1.3]) free &&= !walk.hit(p.x + ux * k - uz * q, p.z + uz * k + ux * q);
+        if (free) put(x, z, p.x, p.z, 1);
       }
-      if (all.length >= n * 5 && wild.length >= n * 2) break;
     }
-    if (all.length < n) return false;
-    for (const a of [all, wild]) for (let i = a.length - 1; i > 0; i--) { const j = rnd() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; }
-    const off = Math.min(Math.round(n * OFF), wild.length);
-    let out = [];
-    for (let gap = 90; out.length < n && gap > 4; gap *= .8) {
-      out = [];
-      for (const [a, most] of [[wild, off], [all, n]]) for (const p of a) { if (out.length >= most) break; if (out.every(q => Math.hypot(p[0] - q[0], p[1] - q[1]) > gap)) out.push(p); }
-    }
-    if (out.length < n) return false;
-    this.close = null; this.spots = out.map(([x, z, rx, rz]) => ({ x, z, wild: rx != null, rx: rx ?? x, rz: rz ?? z, y: this.en.city.height(x, z) })); this.due = 0;
-    return true;
+    const mix = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
+    const places = mix([...spots].filter(e => e[1].length)), inner = places.filter(([q]) => from(q.x, q.z) < CENTRE), outer = places.filter(([q]) => from(q.x, q.z) >= CENTRE), out = [];
+    const take = (list, most) => {
+      for (const [, all] of list) {
+        if (out.length >= most) return;
+        const ok = mix(all).filter(p => out.every(q => Math.hypot(p[0] - q[0], p[1] - q[1]) > GAP));
+        const p = ok.find(p => p[4] === out.length % 2) ?? ok[0]; // on the road and off it in turn
+        if (p) { out.push(p); all.length = 0; }
+      }
+    };
+    take(inner, NEAR); take(outer, TOTAL); take(inner, TOTAL);
+    return out.length === TOTAL ? out : null;
   }
 
   // the time counts only while one plays: not with a card open, the game stopped or the page out of sight
@@ -248,10 +236,11 @@ export class Jars {
       left.push([d, p]);
     }
     left.sort((a, b) => a[0] - b[0]);
-    if (!this.pool.length) { const m = this.model(); for (let i = 0; i < POOL; i++) { const j = i ? m.clone() : m; j.scale.setScalar(.42); j.visible = false; this.en.scene.add(j); this.pool.push(j); } }
+    this.aim(left);
+    if (!this.pool.length) { const m = this.model(); for (let i = 0; i < TOTAL; i++) { const j = i ? m.clone() : m; j.scale.setScalar(.42); j.visible = false; this.en.scene.add(j); this.pool.push(j); } }
     const time = performance.now() / 1000;
     this.pool.forEach((j, i) => {
-      const p = left[i], show = !!p && (p[0] < SEEN || !w);
+      const p = left[i], show = !!p && (w ? p[0] < SEEN || p[1] === this.close && this.helped : p[1] === this.close && this.helped); // from the air only the one that help shows
       j.visible = show;
       if (!show) return;
       p[1].y = this.en.city.deck(p[1].x, p[1].z, 1, 0) ?? this.en.city.height(p[1].x, p[1].z);
@@ -259,35 +248,33 @@ export class Jars {
       j.scale.setScalar(w ? .42 : Math.max(.42, Math.min(5, this.en.rig.goal.dist / 130))); // larger from the air
     });
     for (const [, p] of left) if (!p.seen) { p.y = this.en.city.height(p.x, p.z); p.seen = p.y !== 0; }
-    this.aim(left); this.mark(left, w);
+    this.mark(w);
     if ((this.due -= dt) > 0 || !left.length) return;
     this.due = .1;
     const p = this.close, d = Math.hypot(p.x - g.x, p.z - g.z);
     this.arrow.style.transform = `rotate(${turn(Math.atan2(p.x - g.x, g.z - p.z) / RAD - g.az) - 90}deg)`;
-    this.far.textContent = w ? this.t('{} m', Math.round(d)) : '';
-    this.arrow.hidden = !w;
+    this.far.textContent = this.t('{} m', Math.round(d));
+    this.arrow.hidden = this.far.hidden = !w || !this.helped; this.ask.hidden = this.helped;
   }
   tell() {
-    const s = this.st, n = total(s.stage);
-    this.stage.textContent = this.t('Stage {}', s.stage); this.count.textContent = `${s.got.length} / ${n}`; this.bar.style.width = s.got.length / n * 100 + '%';
+    this.count.textContent = `${this.found} / ${TOTAL}`; this.bar.style.width = this.found / TOTAL * 100 + '%';
   }
 
   // --- the certificate, a picture drawn here and saved on the visitor's own device
   certificate() {
     const { X } = this, paper = X('canvas', { class: 'kzpaper', width: 1600, height: 1130, role: 'img', 'aria-label': 'Certificate' });
-    const all = this.cleared >= STAGES, full = this.st.got.length >= total(this.st.stage);
+    const all = this.done;
     const box = X('input', { type: 'text', maxLength: 40, value: this.name, placeholder: 'Your name', 'aria-label': 'Your name', autocomplete: 'off',
       oninput: () => { this.name = box.value.trim(); try { localStorage.setItem(KEY + '.name', this.name); } catch {} this.paint(paper); } });
     const sheet = this.sheet(), note = X('div', { class: 'note', role: 'status' });
-    this.show(X('h2', {}, all ? 'You gathered all the jars!' : 'Your certificate'), box, paper,
+    this.show(X('h2', {}, all ? 'Well done! You found all the jars!' : 'Your certificate'), box, paper,
       sheet ? null : X('div', { class: 'nets' }, X('span', {}, 'Share:'), ...Object.keys(NETS).map(n => X('button', { onclick: () => this.post(n, paper, note) }, n)), X('small', { class: 'dim' }, 'On Facebook and LinkedIn the certificate gets a public link.')), note,
       X('div', { class: 'acts2' }, sheet ? X('button', { class: 'pri', onclick: () => this.share(paper, note) }, 'Share') : null,
         X('button', { class: sheet ? '' : 'pri', onclick: () => this.save(paper) }, 'Download'),
-        all ? null : X('button', { onclick: () => full ? this.next ? this.next() : this.skip() : this.play() }, full ? 'Next stage' : 'Continue the game'),
-        X('button', { onclick: () => this.again() }, 'New game')));
+        all ? X('button', { onclick: () => this.fresh() }, 'Play again') : X('button', { onclick: () => this.play() }, 'Continue the game'),
+        all ? null : X('button', { onclick: () => this.again() }, 'New game')));
     this.paint(paper); document.fonts?.ready.then(() => this.paint(paper));
   }
-  skip() { this.st = { ...this.st, stage: this.st.stage + 1, got: [], seed: Math.random() * 2 ** 31 | 0 }; this.play(); }
   paint(cv) {
     const c = cv.getContext('2d'), W = cv.width, H = cv.height, clay = '#b04a26', ink = '#3b2219', face = getComputedStyle(document.body).fontFamily;
     const line = (s, y, size, weight = 400, color = ink) => {
@@ -301,15 +288,12 @@ export class Jars {
     jar(W / 2 - 54, 100, 4); jar(110, H - 250, 4.5, .16); jar(W - 232, H - 250, 4.5, .16);
     line(this.Y('Certificate'), 320, 84, 700, clay); line(this.Y('Kouza Hunt in Kornos'), 378, 34);
     line(this.name || '……………………………', 500, 68, 700);
-    line(this.t(this.found === 1 ? 'gathered {} little jar' : 'gathered {} little jars', this.found), 600, 46);
-    const { car = 0, foot = 0 } = this.st;
-    if (car || foot) line(!foot ? this.Y('all by car') : !car ? this.Y('all on foot') : this.t('{} on foot and {} by car', foot, car), 650, 34);
-    line(this.t('and reached stage {}', this.st.stage), 712, 46);
-    const { time, help } = this.st, aid = help === undefined ? '' : !help ? this.Y('without help') : help === 1 ? this.Y('with help once') : this.t('with help {} times', help);
-    if (time) line([this.t('Time: {}', clock(time)), aid].filter(Boolean).join(' · '), 772, 46, 700);
-    line(this.cleared >= STAGES ? this.Y('All the stages are complete!') : this.t('Stages completed: {}', this.cleared), 828, 34, 600, clay);
-    const n = Math.min(10, this.cleared);
-    for (let i = 0; i < n; i++) jar(W / 2 - n * 37 + i * 74 + 10, 850, 2);
+    const { car = 0, foot = 0, time, aided } = this.st, n = aided.length;
+    line(this.done ? this.t('found all {} little jars', TOTAL) : this.t('found {} of the {} little jars', this.found, TOTAL), 600, 50, 700);
+    if (car || foot) line(!foot ? this.Y('all by car') : !car ? this.Y('all on foot') : this.t('{} on foot and {} by car', foot, car), 654, 34);
+    line(this.t('Time: {}', clock(time || 0)), 722, 46, 700);
+    line(!n ? this.Y('Without any help!') : n === 1 ? this.Y('With help for 1 jar') : this.t('With help for {} jars', n), 786, 42, 700, clay);
+    for (let i = 0; i < TOTAL; i++) jar(W / 2 - TOTAL * 37 + i * 74 + 10, 832, 2, i < this.found ? 1 : .2);
     line(new Date().toLocaleDateString(this.lang, { day: 'numeric', month: 'long', year: 'numeric' }), 962, 30);
     line('mariosmsk.github.io/kornos', 1014, 28, 600, clay);
     // the picture is made ready now: a phone opens its share sheet only straight after the tap

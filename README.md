@@ -47,7 +47,7 @@ Explore Kornos (Κόρνος), a village in the foothills of Cyprus, through an 
 
 **Extras**
 
-- **Kouza Hunt** (Κυνήγι Κούζας): gather the clay jars hidden all over the village, on foot or by car, on the roads and off them in the fields and among the trees. Each jar comes with a clue (its street and the place it is near), an arrow and the distance, and **Help** takes you near it. Stage 1 has 10 jars and each of the 10 stages has 10 more than the last. Progress is kept in the browser, and a certificate with the stage, the number of jars, how many on foot and how many by car, the time and how often Help was used can be downloaded or shared. On a phone the picture goes straight to Instagram, Facebook, LinkedIn or any other app; on a computer, the Facebook or LinkedIn post opens with the certificate already in it.
+- **Kouza Hunt** (Κυνήγι Κούζας): find the ten clay jars hidden in the village, on foot or by car. Each one is near a place the people of Kornos know, on the road or a little off it, and comes with a clue: that place, which way from it, and the street. **Help** shows an arrow, the distance and a sign over the jar. Every game hides them somewhere else. Progress is kept in the browser, and a certificate with the number of jars, how many on foot and how many by car, the time and for how many jars help was asked can be downloaded or shared. On a phone the picture goes straight to Instagram, Facebook, LinkedIn or any other app; on a computer, the Facebook or LinkedIn post opens with the certificate already in it.
 - A hidden-jar hunt game with questions about the village.
 - A **Corrections** tool to suggest fixes by email.
 - Sound on/off, settings and an about panel.
