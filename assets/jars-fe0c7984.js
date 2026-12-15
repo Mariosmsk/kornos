@@ -67,7 +67,7 @@ export class Jars {
     const ways = (foot, car) => [X('button', { class: 'pri', onclick: foot }, 'On foot'), X('button', { class: 'pri', onclick: car }, 'By car')];
     this.show(X('span', { class: 'kzjar big' }), X('h2', {}, 'Kouza Hunt'),
       X('p', {}, this.t('{} little clay jars are hidden in the village. Can you find them all?', TOTAL)),
-      X('p', {}, 'For each one you get a clue that the people of Kornos will know: the place it is near, and the street.'),
+      X('p', {}, 'For each one you get a clue: the place it is near, and the street.'),
       X('p', { class: 'dim' }, 'If you cannot find it, press Help and an arrow shows the way. Your certificate will say how many times you needed help.'),
       some ? X('p', { class: 'kzat' }, this.t('You have found {} of {} jars.', this.found, TOTAL)) : null,
       X('h3', {}, some ? 'Continue' : 'Start the game'),
