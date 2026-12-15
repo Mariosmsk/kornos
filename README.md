@@ -2,9 +2,53 @@
 
 Explore Kornos (Κόρνος), a village in the foothills of Cyprus, through an interactive 3D map. Follow a road from the village centre to a picnic site, find a pottery workshop, or compare the model with photographs taken at street level.
 
-**Interface language** · Greek  
+**Interface language** · Greek and English (Greek by default)  
 **Platform** · Desktop and mobile browsers with WebGL  
 **Edition** · Static site for GitHub Pages
+
+## Features
+
+**The village in 3D**
+
+- Stylised 3D buildings, terrain, rocks, trees seen from afar, bridges and power pylons.
+- Live day and night with the real sun and moon, shadows and clouds.
+- Season and weather previews: spring, summer, autumn, snow, rain and fog.
+- Underground (x-ray) view, miniature tilt-shift focus, and an ambient “film” mode that tours the village on its own.
+
+**Move around**
+
+- Pan, zoom, rotate and tilt, with mouse, touch or keyboard (WASD, Q/E, R/F, N for north).
+- **Walk** at street level: look around, double-click the ground to go there, see street photographs (Mapillary, with links to Google Street View), and talk to the villagers (invented dialogue, with voices).
+- **Drive** a car on the roads: headlights, horn, chase and bonnet cameras, and a live street-name readout.
+- Search by place name, open **Places & saved views**, ask **Where am I**, or return home with the title.
+
+**Live now** (refreshed every 15 seconds)
+
+- Weather stations from the Cyprus Department of Meteorology.
+- Air quality from CyNAP.
+- Buses with live positions and the next buses due at each stop (GTFS).
+- Aircraft passing overhead (ADS-B / adsb.fi) — click one to ride along.
+- Fires (NASA FIRMS) and lightning (EUMETSAT).
+- Rain radar overlay, tide and sea state.
+- A **Happening now** feed window, with optional notifications for severe weather and major disruptions.
+
+**Maps and layers**
+
+- Layer toggles: street names, photograph of the ground, people, cats, traffic, clouds, radar and more.
+- Time of day and playback, and the village across the years — the aerial view from 1963 and buildings not yet built.
+- Land registry plots: click the ground for a plot’s area, sheet and plan, and planning zone.
+- Parking areas, shop signs, bus stops and street names.
+
+**Life in the village** (simulated)
+
+- Moving traffic and parked cars, people walking and sitting, and cats.
+- Ambient sound: wind, rain, traffic, a rooster, cats and villager voices.
+
+**Extras**
+
+- A hidden-jar hunt game.
+- A **Corrections** tool to suggest fixes by email.
+- Sound on/off, settings and an about panel.
 
 ## Explore the village
 
@@ -23,7 +67,7 @@ Open **Διορθώσεις** (Corrections) on the map, mark the spot and descri
 
 ## Languages
 
-The map is in Greek. Press **EN** beside its title for English, or open the site with `?lang=en`. Names that have no English form are written in Latin letters. Signs inside the map and the voices of the villagers stay Greek.
+The map is available in both Greek and English. It opens in Greek by default; press **EN** beside its title for English, **ΕΛ** to switch back, or open the site with `?lang=en`. Names that have no English form are written in Latin letters. Signs inside the map and the voices of the villagers stay Greek.
 
 ## Weather stations and roadworks
 
@@ -46,5 +90,7 @@ Keep index.html, .nojekyll, .gitattributes and the asset folders at the reposito
 ## Credits and licences
 
 Living Kornos is based on [Living Boston](https://github.com/RealMithrandir/living-boston). The [MIT licence](LICENSE.txt) covers the original code. See also the [Three.js licence](three-LICENSE.txt) and [font licences](fonts-LICENSE.txt).
+
+The upstream code stays under its MIT terms, but the new work added for Living Kornos — its own code, features, text and media — is © 2026– Marios S. Kyriakou, all rights reserved, and is not licensed for reuse. See [COPYRIGHT](COPYRIGHT) for the full layered terms.
 
 Map data, imagery, photographs and recordings have their own terms. See the [source and attribution register](licences.html) for the full credits, including OpenStreetMap contributors, Overture Maps Foundation, Copernicus and Mapillary contributors.
