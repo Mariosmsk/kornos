@@ -19,7 +19,8 @@ Explore Kornos (Κόρνος), a village in the foothills of Cyprus, through an 
 
 - Pan, zoom, rotate and tilt, with mouse, touch or keyboard (WASD, Q/E, R/F, N for north).
 - **Walk** at street level: look around, double-click the ground to go there, see street photographs (Mapillary, with links to Google Street View), and talk to the villagers (invented dialogue, with voices).
-- **Drive** a car on the roads: headlights, horn, chase and bonnet cameras, and a live street-name readout.
+- **Drive** a car on the roads: headlights, horn, chase and bonnet cameras, crash damage, and a live street-name readout. Get out and take any other car, or drag the **Drive** button onto the map to start there.
+- Touch controls for walking and driving on phones, upright or sideways.
 - Search by place name, open **Places & saved views**, ask **Where am I**, or return home with the title.
 
 **Live now** (refreshed every 15 seconds)
@@ -46,7 +47,8 @@ Explore Kornos (Κόρνος), a village in the foothills of Cyprus, through an 
 
 **Extras**
 
-- A hidden-jar hunt game.
+- **Kouza Hunt** (Κυνήγι Κούζας): gather the clay jars hidden all over the village, on foot or by car, on the roads and off them in the fields and among the trees. Each jar comes with a clue (its street and the place it is near), an arrow and the distance, and **Help** takes you near it. Stage 1 has 10 jars and each of the 10 stages has 10 more than the last. Progress is kept in the browser, and a certificate with the stage, the number of jars, how many on foot and how many by car, the time and how often Help was used can be downloaded or shared. On a phone the picture goes straight to Instagram, Facebook, LinkedIn or any other app; on a computer, the Facebook or LinkedIn post opens with the certificate already in it.
+- A hidden-jar hunt game with questions about the village.
 - A **Corrections** tool to suggest fixes by email.
 - Sound on/off, settings and an about panel.
 
@@ -86,6 +88,8 @@ Open [the local map](http://127.0.0.1:8000/). Opening index.html directly from t
 ## Publish on GitHub Pages
 
 Keep index.html, .nojekyll, .gitattributes and the asset folders at the repository root. In **Settings → Pages**, choose **Deploy from a branch**, select **main** and **/ (root)**, then save. Use the site URL shown by GitHub once deployment finishes.
+
+Shared certificates of the Kouza Hunt need the Cloudflare Worker in `worker/`, which gives each one a public page for a year: `cd worker`, then `npx wrangler deploy`. The pages are the 600 in `k/`, written by `python worker/pages.py`; when all are in use, the worker shows its own. Without it the player adds the picture to the post.
 
 ## Credits and licences
 

@@ -1,0 +1,14 @@
+name = "kornos-kouza"
+main = "worker.js"
+compatibility_date = "2026-11-01"
+workers_dev = true
+
+# the pictures; made by the first deploy
+[[kv_namespaces]]
+binding = "CERTS"
+
+# certificates from one address in a minute
+[[ratelimits]]
+name = "LIMIT"
+namespace_id = "8731"
+simple = { limit = 10, period = 60 }
