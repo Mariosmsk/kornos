@@ -26,13 +26,19 @@ export class Jars {
     this.stage = X('b'); this.count = X('span', { class: 'n' }); this.time = X('span', { class: 'time' }); this.far = X('span', { class: 'far' });
     this.bar = X('i');
     this.clue = X('p', { class: 'clue', 'aria-live': 'polite' });
-    this.go = X('div', { class: 'go' },
+    this.go = X('div', { class: 'go' }, X('p', {}, 'Go down to the street to gather them:'),
       X('button', { onclick: () => this.move('foot') }, 'Walk'), X('button', { onclick: () => this.move('car') }, 'Drive'));
+    // one thin line, so that the road stays in sight; the clue and the buttons open under it
+    this.more = X('button', { class: 'more', 'aria-label': 'Clue', 'aria-expanded': 'false', onclick: () => { this.unfold(this.fold.hidden); this.more.blur(); } }, X('span', {}, 'Clue'), X('i', { 'aria-hidden': 'true' }, '▾'));
+    this.swap = X('button', { onclick: () => { this.move(this.drive.on ? 'foot' : 'car'); this.unfold(false); } });
+    this.fold = X('div', { class: 'fold-in', hidden: true },
+      X('div', { class: 'row small' }, this.stage, this.time, X('button', { class: 'end', onclick: () => this.finish() }, 'End game')), this.clue,
+      this.aid = X('div', { class: 'ends' }, X('button', { onclick: () => this.other() }, 'Another one'), X('button', { title: 'Take me near', onclick: () => this.help() }, 'Help'),
+        this.swap, X('button', { onclick: () => { this.unfold(false); this.drive.on ? this.drive.stop() : this.walk.stop(); } }, 'From above')));
     this.hud = X('section', { class: 'kzhud', hidden: true },
-      X('div', { class: 'row' }, X('span', { class: 'kzjar' }), this.stage, this.count, this.time,
-        X('button', { class: 'end', onclick: () => this.finish() }, 'End game')),
-      X('div', { class: 'kzbar' }, this.bar), this.clue, X('div', { class: 'row small' }, this.arrow, this.far,
-        this.aid = X('span', { class: 'ends' }, X('button', { onclick: () => this.other() }, 'Another one'), X('button', { title: 'Take me near', onclick: () => this.help() }, 'Help'))), this.go);
+      X('div', { class: 'row' }, X('span', { class: 'kzjar' }), this.count, this.arrow, this.far, this.more),
+      X('div', { class: 'kzbar' }, this.bar), this.go, this.fold);
+    this.drive.el.querySelector('.more').addEventListener('click', () => this.unfold(false));
     this.marks = X('div', { class: 'kzpins', 'aria-hidden': 'true' }); this.pins = [];
     this.card = X('section', { class: 'kzcard', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Kouza Hunt', hidden: true });
     this.card.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Escape') this.shut(); });
@@ -61,7 +67,7 @@ export class Jars {
     const ways = (foot, car) => [X('button', { class: 'pri', onclick: foot }, 'On foot'), X('button', { class: 'pri', onclick: car }, 'By car')];
     this.show(X('span', { class: 'kzjar big' }), X('h2', {}, 'Kouza Hunt'),
       X('p', {}, 'Little clay jars are hidden all over the village. Gather them on foot or by car. Some are off the roads, in the fields and among the trees: the car can go there too.'),
-      X('p', {}, 'For each jar you get a clue, and an arrow with the metres. If it is hard, press Another one, or Help to go near it.'),
+      X('p', {}, 'An arrow shows the way to each jar, with the metres. Press ▾ for a clue, for another jar, or for help to go near it.'),
       X('p', { class: 'dim' }, this.t('Stage 1 has {} jars, and every next stage has {} more.', STEP, STEP)),
       some ? X('p', { class: 'kzat' }, this.t('You are at stage {}: {} of {} jars.', s.stage, s.got.length, total(s.stage))) : null,
       X('h3', {}, some ? 'Continue' : 'Start the game'),
@@ -81,7 +87,18 @@ export class Jars {
     if (!this.lay()) { if (fresh) this.st = null; return this.say(this.Y('The roads are still loading. Try again in a moment.')); }
     this.keep(); this.shut(); this.on = this.drive.free = true; this.hud.hidden = false; document.body.classList.add('kzplay');
     if (way) this.move(way);
-    this.tell();
+    this.tell(); this.brief();
+  }
+  unfold(open) {
+    clearTimeout(this.folding);
+    this.fold.hidden = !open; this.hud.classList.toggle('open', open); this.more.setAttribute('aria-expanded', open);
+    if (open) this.drive.unfold(false);
+  }
+  // the clue and the keys are shown at the start, and fold away by themselves
+  brief() {
+    this.unfold(true); document.body.classList.add('kznew');
+    this.folding = setTimeout(() => this.unfold(false), 8000);
+    clearTimeout(this.briefed); this.briefed = setTimeout(() => document.body.classList.remove('kznew'), 8000);
   }
   move(way) {
     const { drive, walk, en } = this;
@@ -89,7 +106,7 @@ export class Jars {
     else if (drive.on) drive.stop(true);
     else if (!en.rig.walk) { const at = drive.lane(this.home.x, this.home.z, this.home.az); en.rig.goal.dist > 900 && at ? walk.start(at.x, at.z, at.az) : walk.start(); }
   }
-  leave() { this.keep(); this.on = this.drive.free = false; this.hud.hidden = true; document.body.classList.remove('kzplay'); for (const j of this.pool) j.visible = false; this.marks.replaceChildren(); this.pins = []; }
+  leave() { this.keep(); this.on = this.drive.free = false; this.hud.hidden = true; document.body.classList.remove('kzplay', 'kznew'); this.drive.unfold(false); for (const j of this.pool) j.visible = false; this.marks.replaceChildren(); this.pins = []; }
   finish() { this.leave(); this.found ? this.certificate() : this.menu(); }
   // one jar is looked for at a time: the closest, until it is found or another one is asked for
   aim(left) {
@@ -222,6 +239,7 @@ export class Jars {
     const w = this.en.rig.walk, car = this.drive.on, g = w ?? this.en.rig.goal, got = new Set(this.st.got);
     this.go.hidden = !!w;
     this.aid.hidden = !w;
+    if (this.was !== car) { this.was = car; this.swap.textContent = this.Y(car ? 'On foot' : 'By car'); }
     const left = [];
     for (let i = 0; i < this.spots.length; i++) {
       if (got.has(i)) continue;
@@ -246,7 +264,7 @@ export class Jars {
     this.due = .1;
     const p = this.close, d = Math.hypot(p.x - g.x, p.z - g.z);
     this.arrow.style.transform = `rotate(${turn(Math.atan2(p.x - g.x, g.z - p.z) / RAD - g.az) - 90}deg)`;
-    this.far.textContent = w ? this.t('{} m', Math.round(d)) : this.Y('Go down to the street to gather them:');
+    this.far.textContent = w ? this.t('{} m', Math.round(d)) : '';
     this.arrow.hidden = !w;
   }
   tell() {

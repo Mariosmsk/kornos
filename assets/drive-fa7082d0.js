@@ -26,7 +26,8 @@ export class Drive {
       onpointerup: () => rig.press(key, false), onpointercancel: () => rig.press(key, false) }, mark);
     this.kmh = X('b', {}, '0'); this.road = X('span', { class: 'road' });
     this.el = X('div', { class: 'walkbar drivebar', hidden: true },
-      X('div', { class: 'dash' }, X('span', { class: 'kmh' }, this.kmh, ' km/h'), this.road),
+      X('div', { class: 'dash' }, X('span', { class: 'kmh' }, this.kmh, ' km/h'), this.road,
+        this.more = X('button', { class: 'more', 'aria-label': 'Car options', 'aria-expanded': 'false', onclick: () => { this.unfold(!this.el.classList.contains('open')); this.more.blur(); } }, '⋯')),
       X('p', { class: 'keys' }, 'Arrows or WASD to drive, Space for the handbrake, B horn, C camera, R back to the road.'),
       X('p', { class: 'see' },
         X('button', { onclick: () => this.nextView() }, 'Camera'),
@@ -44,6 +45,9 @@ export class Drive {
     { const db = document.getElementById('b-drive'); if (db) this.drag(db); }
     en.onFrame.push(() => { if (this.on && rig.walk?.car !== this) this.ended(); if (!this.on) this.hum(0); });
   }
+
+  // in the Kouza Hunt the buttons of the car stay folded
+  unfold(open) { this.el.classList.toggle('open', open); this.more.setAttribute('aria-expanded', open); }
 
   key(e) {
     if (e.target.closest?.('input,textarea') || e.metaKey || e.ctrlKey || e.altKey) return;
@@ -259,11 +263,11 @@ export class Drive {
     if (this.damage >= 1 && !this.wrecked) this.wreck();
   }
   wreck() {
-    this.wrecked = true; this.head(false);
+    this.wrecked = true; this.head(false); this.unfold(true);
     for (const f of [190, 95]) this.sound.blip(f, f * .55, .55, .14, 0, 'sawtooth');
     this.say(this.Y('The car is wrecked. Pick another car.'));
   }
-  repair() { this.damage = 0; this.wrecked = false; if (this.dentU) this.dentU.value = 0; }
+  repair() { if (this.wrecked) this.unfold(false); this.damage = 0; this.wrecked = false; if (this.dentU) this.dentU.value = 0; }
   ride(dt) {
     const rig = this.en.rig, w = rig.walk, keys = rig.keys, has = (...k) => k.some(e => keys.has(e));
     dt = Math.min(dt, .1);
