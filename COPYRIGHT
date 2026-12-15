@@ -1,0 +1,46 @@
+COPYRIGHT AND LICENSING
+=======================
+
+Living Kornos (Δημοτικό Διαμέρισμα Κόρνου)
+A living 3D map of Kornos, Cyprus.
+
+This project is built on Living Boston
+(https://github.com/RealMithrandir/living-boston), used under the MIT License.
+
+------------------------------------------------------------------------
+1. Upstream code — MIT License
+------------------------------------------------------------------------
+Portions of the code originate from Living Boston and its dependencies
+(including Three.js) and remain licensed under the MIT License.
+The full MIT text and the original copyright notices are preserved in:
+  - LICENSE.txt        (Living Boston / original MIT code)
+  - three-LICENSE.txt  (Three.js)
+  - fonts-LICENSE.txt  (bundled fonts)
+
+Nothing here revokes or restricts those upstream licenses. You may trace the
+project back to its MIT base and reuse that base under the MIT terms.
+
+------------------------------------------------------------------------
+2. New work — © 2026– Marios S. Kyriakou. All rights reserved.
+------------------------------------------------------------------------
+All other code, features, configuration, text, and media created for
+Living Kornos — everything that is NOT part of the upstream MIT code above —
+is Copyright © 2026– Marios S. Kyriakou.
+
+This new work is NOT licensed for reuse. It is published to be viewed and
+used at its official address only. You may not copy, modify, redistribute,
+re-host, or build upon this new work, in whole or in part, without prior
+written permission.
+
+------------------------------------------------------------------------
+3. Map data, imagery, photographs and recordings
+------------------------------------------------------------------------
+These come from third parties and carry their own terms. See licences.html
+for the full source and attribution register (OpenStreetMap contributors,
+Overture Maps Foundation, Copernicus, Mapillary contributors, and others).
+The compilation and presentation of this content are part of the new work
+in section 2.
+
+------------------------------------------------------------------------
+Contact: mariosmsk@gmail.com
+------------------------------------------------------------------------
