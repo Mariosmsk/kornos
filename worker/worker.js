@@ -6,7 +6,7 @@
 //   GET  /c/ID    the worker's own page: Facebook and LinkedIn read its picture, people are taken on to the site
 //   GET  /c/ID.png  its picture
 const SITE = 'https://mariosmsk.github.io/kornos/';
-const ORIGINS = ['https://mariosmsk.github.io', 'http://127.0.0.1:8731', 'http://localhost:8731'];
+const ORIGINS = ['https://mariosmsk.github.io', 'https://kornos.live', 'https://www.kornos.live', 'http://127.0.0.1:8731', 'http://localhost:8731'];
 const PAGES = { el: 500, en: 100 };
 const WIDTH = 1200, HEIGHT = 630, MOST = 400_000, KEEP = 365 * 24 * 3600; // bytes, seconds
 const TEXT = {
