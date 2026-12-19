@@ -10,7 +10,10 @@ const WALL = [[956.7, 609.7], [930.2, 611.2], [911.7, 580.4], [976.6, 532.3], [1
 // the stand: behind the fence and a path, four parts of five rows; s runs along it to the south, b away from the pitch
 const STAND = { x: 977, z: 572.4, sx: .0772, sz: .997, parts: 4, len: 7.25, gap: .65, rows: 5, deep: .7, up: .38 };
 const spot = (s, b) => [STAND.x + s * STAND.sx - b * STAND.sz, STAND.z + s * STAND.sz + b * STAND.sx];
-const WALLS = [WALL, [[974.4, 536.5], [978.6, 572.3], [981, 603]], [[981.2, 604.8], [983.6, 625.5]], [[984, 629], [985.2, 638.7], [967.5, 640.7]], [[966.4, 609], [981.1, 605.6]], [spot(0, 0), spot(31, 0), spot(31, 3.5), spot(0, 3.5), spot(0, 0)]];
+// the two shelters of the substitutes, across from the stand: Kornos in the blue one, the visitors in the grey one; a runs along the line, b away from the pitch
+const HUTS = [{ u: -12, half: 3.5, c: [.06, .2, .42, 0] }, { u: 12, half: 3.5, c: [.36, .39, .38, 0] }];
+const hut = (H, a, b) => [PITCH.x + (H.u + a) * PITCH.ax + (34.8 + b) * PITCH.wx, PITCH.z + (H.u + a) * PITCH.az + (34.8 + b) * PITCH.wz];
+const WALLS = [WALL, [[974.4, 536.5], [978.6, 572.3], [981, 603]], [[981.2, 604.8], [983.6, 625.5]], [[984, 629], [985.2, 638.7], [967.5, 640.7]], [[966.4, 609], [981.1, 605.6]], [spot(0, 0), spot(31, 0), spot(31, 3.5), spot(0, 3.5), spot(0, 0)], ...HUTS.map(H => [hut(H, -H.half, 0), hut(H, -H.half, 1.6), hut(H, H.half, 1.6), hut(H, H.half, 0)])];
 const walled = (x, z) => {
   if (x < 911 || x > 1088 || z < 501 || z > 667) return false;
   for (const W of WALLS) for (let i = 1; i < W.length; i++) { const [a, b] = W[i - 1], du = W[i][0] - a, dv = W[i][1] - b, t = clamp(((x - a) * du + (z - b) * dv) / (du * du + dv * dv), 0, 1); if (Math.hypot(a + du * t - x, b + dv * t - z) < .25) return true; }
@@ -19,6 +22,8 @@ const walled = (x, z) => {
 
 const MASTS = [[1068.3, 547.4], [1075.7, 610.8], [987.5, 620], [981.6, 557]], wrap = d => ((d + 180) % 360 + 360) % 360 - 180;
 
+// the clock of the friendly: two halves of 45 minutes, ten times faster than a real clock
+const HALF = 2700, FAST = 10, mmss = t => `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 export class Life {
   hot = null; shown = {}; bubble = null; match = null; friendly = false; last = 0; looked = 0; game = null; on = false;
 
@@ -31,11 +36,12 @@ export class Life {
     this.joinB = X('button', { type: 'button', class: 'join', onclick: () => this.join() }, this.t('Μπες στο παιχνίδι', 'Join the match'));
     const hit = this.walk.hit.bind(this.walk); this.walk.hit = (x, z) => walled(x, z) || hit(x, z);
     this.bar = X('div', { class: 'matchbar', hidden: true }, this.chip, this.joinB);
+    const linked = () => { if (/^#(match|agonas)$/.test(location.hash)) this.linked = true; }; linked(); addEventListener('hashchange', linked);
     this.song = X('div', { class: 'said song', hidden: true }); document.getElementById('ui').append(this.bar, this.song); this.controls();
     const shirt = () => { people.back.value = this.words(512, 440, '', '#fff', [['KORNOS', 118, 74], ['FC 2013', 84, 172]], [[110, 330, 206]]); };
     this.crest = new Image(); this.crest.onload = () => { this.ready = true; shirt(); }; this.crest.onerror = () => { this.crest = null; this.ready = true; };
-    shirt(); this.crest.src = '/city/kornosfc.png';
-    people.extra = (near) => this.play(near);
+    shirt(); this.crest.src = './city/kornosfc.png';
+    people.off = this.offPitch; people.extra = (near) => this.play(near);
     people.lead = (h, me) => this.lead(h, me);
     meet.more = p => this.more(p);
     this.en.canvas.addEventListener('pointerleave', () => { this.hot = null; });
@@ -132,6 +138,7 @@ export class Life {
   }
   // is there a match at the stadium now, by the programme of the federation?
   look() {
+    if (this.linked && !document.querySelector('.boot:not(.out)')) { this.linked = false; this.open(); }
     const t = this.live.now(); this.match = null;
     if (this.clock.isLive) for (const e of this.live.events.values()) if (e.source === 'epopl' && e.kind === 'sports' && t >= e.start - 6e5 && t <= e.end) this.match = e;
     if (this.match && this.on) this.leave();
@@ -140,13 +147,14 @@ export class Life {
     this.bar.hidden = !near || !!w?.car; this.chip.disabled = !!this.match; this.joinB.hidden = !!this.match;
     const text = this.match ? `${this.match.props.home} – ${this.match.props.away} · ${this.t('οι παίκτες είναι προσομοίωση', 'the players are simulated')}` : this.friendly ? this.t('Τέλος φιλικού', 'End the friendly') : this.t('Δες ένα φανταστικό φιλικό', 'Watch an imaginary friendly');
     if (this.chip.textContent !== text) this.chip.textContent = text;
+    { const k = this.kept(), go = k ? this.t(`Συνέχισε το παιχνίδι (${k.score[0]} – ${k.score[1]}, ${mmss(k.clock)})`, `Go on with the match (${k.score[0]} – ${k.score[1]}, ${mmss(k.clock)})`) : this.t('Μπες στο παιχνίδι', 'Join the match'); if (this.joinB.textContent !== go) this.joinB.textContent = go; }
   }
   kickoff() {
-    const ids = []; for (let i = 9e5; ids.length < 130; i++) if (ids.length > 23 || this.zg(i, 3) < .5) ids.push(i);
+    const ids = []; for (let i = 9e5; ids.length < 150; i++) if (ids.length > 23 || this.zg(i, 3) < .5) ids.push(i);
     const man = (side, k, u, v) => ({ side, k, u, v, hu: u, hv: v, vu: 0, vv: 0, fu: side ? -1 : 1, fv: 0, sp: 0, ph: 0, kick: -9, cheer: 0 }), men = [];
     for (const side of [0, 1]) FORM.forEach(([u, v], k) => men.push(man(side, k, side ? -u : u, side ? -v : v)));
-    this.game = { ids, men, t: this.now(), now: 0, ball: { u: 0, v: 0, h: 0, vu: 0, vv: 0, vh: 0 }, by: null, last: null, lastT: -9, only: null, keep: 1, safe: 0, save: true, to: null, call: 0, act: null, wait: 1.6, kicks: 0, scorer: null, score: [0, 0], ref: man(2, 1, 4, 6), joy: 0, me: null,
-      crowd: this.seats() };
+    this.game = { ids, men, t: this.now(), now: 0, ball: { u: 0, v: 0, h: 0, vu: 0, vv: 0, vh: 0 }, by: null, last: null, lastT: -9, only: null, keep: 1, safe: 0, save: true, to: null, call: 0, act: null, wait: 1.6, kicks: 0, scorer: null, score: [0, 0], clock: 0, half: 1, run: false, over: 0, ref: man(2, 1, 4, 6), joy: 0, me: null,
+      crowd: this.seats(), bench: this.subs() };
   }
   // who came: on the benches of the stand, a few on their feet by the fence and at the canteen
   seats() {
@@ -158,6 +166,12 @@ export class Life {
     { const [x, z] = spot(S.len * 1.5 + S.gap, .05 + 4 * S.deep); out.unshift({ x, z, hd: east, y: this.base(1) + 4 * S.up, sit: false, n: 900 }); } // the one with the flag
     for (let i = 0; i < 9; i++) { const s = [-9.5, -7.2, -4.8, -2.6, 3, 11.2, 17.5, 24, 29.5][i], [x, z] = spot(s, -1 + this.zg(i, 34) * .4); out.push({ x, z, hd: east + (this.zg(i, 35) - .5) * .8, y: null, sit: false, n: 901 + i }); }
     return out.slice(0, 100);
+  }
+  // the substitutes on their bench, and those who stand by it
+  subs() {
+    const out = [], P = PITCH, face = Math.atan2(-P.wx, P.wz);
+    HUTS.forEach((H, side) => { [[-2.8, 1.1, 1], [-1.95, 1.1, 0], [-1.1, 1.1, 1], [-.1, 1.1, 0], [.8, 1.1, 1], [2.1, 1.1, 2], [2.9, .1, 2, 1], [-4.6, .3, 2, 1], [-5.3, .1, 0, 1]].forEach(([a, b, wear, up], i) => { const [x, z] = hut(H, side ? -a : a, b); out.push({ x, z, side, wear, sit: !up, hd: face + (this.zg(i + side * 20, 37) - .5) * .7, n: i }); }); });
+    return out;
   }
   base(k) { return (this.bases ??= Array.from({ length: STAND.parts }, (_, i) => { const at = s => this.en.city.height(...spot(i * (STAND.len + STAND.gap) + s, 0)); return Math.max(at(0), at(STAND.len / 2), at(STAND.len)); }))[k]; }
   // the ball leaves the foot: along the ground, through the air when it is far, or hard at the goal
@@ -183,7 +197,15 @@ export class Life {
   goal(side) {
     const g = this.game; g.score[side]++; g.wait = 7.5; g.joy = 5; g.kicks = 1 - side; g.scorer = g.men[g.last]?.side === side ? g.last : side * 11 + 9; g.by = g.to = null;
     for (const p of g.men) if (p.side === side) p.cheer = 3.2 + rnd();
-    if (this.on) { this.say(this.t(`ΓΚΟΛ! Κόρνος ${g.score[0]} – ${g.score[1]} Φιλοξενούμενοι`, `GOAL! Kornos ${g.score[0]} – ${g.score[1]} Visitors`)); this.tell(); }
+    if (this.on) { this.say(this.t(`ΓΚΟΛ! Κόρνος ${g.score[0]} – ${g.score[1]} Φιλοξενούμενοι`, `GOAL! Kornos ${g.score[0]} – ${g.score[1]} Visitors`)); this.tell(); this.keep(); }
+  }
+  // half-time, or the end
+  pause() {
+    const g = this.game, b = g.ball, [k, v] = g.score, res = this.t(`Κόρνος ${k} – ${v} Φιλοξενούμενοι`, `Kornos ${k} – ${v} Visitors`); g.run = false; g.by = g.to = g.only = g.scorer = null; b.u = b.v = b.h = b.vu = b.vv = b.vh = 0;
+    if (g.half === 1) { g.half = 2; g.kicks = 1; g.wait = 7; g.back = true; g.hung = true; this.whistle(.45, 1); if (this.on) { this.keep(); this.say(`${this.t('Ημίχρονο!', 'Half-time!')} ${res}`); } return; }
+    g.over = .01; g.wait = 0; g.back = false; g.hung = false; this.whistle(.4, .4, 1.3);
+    if (k !== v) { g.joy = k > v ? 6 : 0; for (const p of g.men) if (p.side === (k > v ? 0 : 1)) p.cheer = 5 + rnd(); }
+    if (this.on) { this.forget(); this.say(`${this.t('Τέλος αγώνα!', 'Full time!')} ${res}`); }
   }
   // somebody goes to a place, gathering speed and losing it as a body does, and turns the way they run, or to the ball
   go(p, u, v, top, dt) {
@@ -199,13 +221,26 @@ export class Life {
   step(dt) {
     const g = this.game, b = g.ball, m = g.men; g.now += dt; g.joy = Math.max(0, g.joy - dt); g.call = Math.max(0, g.call - dt); g.safe -= dt;
     const mine = (i, p) => { if (i !== g.me) return false; const w = this.want, n = Math.hypot(w[0], w[1]), top = (w[2] ? 8.2 : 5.8) * (g.by === i ? .92 : 1); this.push(p, n ? w[0] / n * top : 0, n ? w[1] / n * top : 0, dt); p.u = clamp(p.u, -53, 53); p.v = clamp(p.v, -33.2, 33.2); return true; };
-    if (g.wait > 0) { // after a goal, and before the start: joy, then everybody to their own half
+    if (!this.match) {
+      if (g.run) { g.clock = Math.min(g.clock + dt * FAST, HALF * g.half); if (g.clock >= HALF * g.half && g.wait <= 4.2) this.pause(); }
+      if (this.on) { this.tick(); if (g.run && g.now - (g.saved ?? 0) > 2) { g.saved = g.now; this.keep(); } }
+      if (g.over) { // the match has ended: they gather in the middle, until there is a new one
+        g.over += dt; g.act = null; if (!this.on && g.over > 15) return this.kickoff();
+        m.forEach((p, i) => { if (!mine(i, p)) this.go(p, p.hu * .3, p.hv * .4, 3.2, dt); }); this.go(g.ref, 3, 5, 3, dt); return;
+      }
+    }
+    if (g.wait > 0) { // after a goal, and before the start: joy, then everybody to the middle, and nobody starts before all are there
       g.wait -= dt;
-      if (g.wait < 4.5) { b.u = b.v = b.h = 0; b.vu = b.vv = b.vh = 0; }
-      const s = m[g.scorer];
-      m.forEach((p, i) => { if (mine(i, p)) return; const way = p.side ? -1 : 1; if (s && g.wait > 4.2 && p.side === s.side && p.k) return this.go(p, s.u + Math.cos(i * 1.3) * 1.8, s.v + Math.sin(i * 1.3) * 1.8, p === s ? 0 : 6.5, dt); this.go(p, p.k === 9 && p.side === g.kicks ? -way * .7 : way * Math.min(way * p.hu, -2), p.hv, 6, dt); });
-      this.go(g.ref, 3, 5, 4, dt);
-      if (g.wait <= 0) { g.scorer = null; const k = g.kicks * 11 + 9; this.take(k === g.me || Math.hypot(m[k].u, m[k].v) < 6 ? k : m.reduce((a, p, i) => p.side === g.kicks && p.k && Math.hypot(p.u, p.v) < Math.hypot(m[a].u, m[a].v) ? i : a, k)); }
+      const s = m[g.scorer], joy = s && g.wait > 4.2;
+      if (!joy) { b.u = b.v = b.h = 0; b.vu = b.vv = b.vh = 0; if (s && !g.back) { g.back = true; if (this.on) this.say(this.t('Όλοι στο κέντρο!', 'Everybody to the middle!')); } }
+      let late = 0;
+      m.forEach((p, i) => {
+        const way = p.side ? -1 : 1; if (joy) { if (mine(i, p)) return; if (p.side === s.side && p.k) return this.go(p, s.u + Math.cos(i * 1.3) * 1.8, s.v + Math.sin(i * 1.3) * 1.8, p === s ? 0 : 6.5, dt); }
+        const u = p.k === 9 && p.side === g.kicks ? -way * .7 : way * Math.min(way * p.hu, -2), v = p.k === 9 && p.side === g.kicks ? 0 : p.hv; this.go(p, u, v, 7.6, dt); if (Math.hypot(p.u - u, p.v - v) > 1.2) late++;
+      });
+      this.go(g.ref, 3, 5, 5, dt);
+      if (g.wait <= 0 && late && (g.held = (g.held ?? 0) + dt) < 15) g.wait = .01;
+      if (g.wait <= 0) { g.scorer = null; g.back = false; g.held = 0; g.run = true; this.take(g.kicks * 11 + 9); }
       return;
     }
     if (g.by != null) {
@@ -283,12 +318,12 @@ export class Life {
   }
   stand() {
     const g = this.game, s = this.sound, c = s.c, ours = !this.match || /κ[οό]ρνο/i.test([this.match.title, this.match.props.home, this.match.props.away].join(' '));
-    if (c && !this.asked) { this.asked = true; for (const n of ['kornoscrowd', 'kornos1', 'kornos2', 'kornosgoal', 'kornosooh']) fetch(`/sounds/${n}.mp3`).then(r => r.arrayBuffer()).then(b => c.decodeAudioData(b)).then(b => { s.bufs[n] = b; }).catch(() => {}); }
+    if (c && !this.asked) { this.asked = true; for (const n of ['kornoscrowd', 'kornos1', 'kornos2', 'kornosgoal', 'kornosooh']) fetch(`./sounds/${n}.mp3`).then(r => r.arrayBuffer()).then(b => c.decodeAudioData(b)).then(b => { s.bufs[n] = b; }).catch(() => {}); }
     if (c && !this.murmur && s.bufs.kornoscrowd) { const b = c.createBufferSource(), v = c.createGain(); b.buffer = s.bufs.kornoscrowd; b.loop = true; v.gain.value = 0; b.connect(v).connect(s.out); b.start(); this.murmur = { b, v }; }
     if (this.murmur) { const b = g.ball, near = clamp((Math.abs(b.u) - 18) / 30, 0, 1); this.murmur.v.gain.setTargetAtTime(this.loud() * (.28 + .3 * near) * (g.now < g.sing ? .35 : 1), c.currentTime, .4); }
     if (this.cry) this.cry.v.gain.setTargetAtTime(this.loud() * 1.5, c.currentTime, .2);
     const total = g.score[0] + g.score[1];
-    if (g.heard == null) { g.heard = total; g.hung = true; }
+    if (g.heard == null) { g.heard = total; g.mine = g.score[0]; g.hung = true; }
     if (total > g.heard) { g.heard = total; g.hung = true; this.whistle(.7); if (ours && g.score[0] > (g.mine ?? 0)) { this.shout('kornosgoal'); g.song = 'ΓΚΟΟΟΛ!'; g.sing = g.now + 4; } else if (ours) { this.shout('kornosooh'); g.sing = 0; } g.mine = g.score[0]; g.next = g.now + 9; }
     if (g.hung && g.wait <= 0) { g.hung = false; this.whistle(.9); }
     if (g.only != null && g.called !== g.only) this.whistle(.28); g.called = g.only;
@@ -297,6 +332,8 @@ export class Life {
     g.next ??= g.now + 4;
     if (g.now > g.next && g.wait <= 0) { g.turns = (g.turns ?? 0) + 1; const b = g.turns % 3 === 0, d = this.shout(b ? 'kornos2' : 'kornos1') || 8; g.song = b ? 'ΠΑΜΕ ΚΟΡΝΟΣ, ΠΑΜΕ!' : 'ΚΟΡΝΟΣ! ΚΟΡΝΟΣ!'; g.sing = g.now + d - .9; g.next = g.now + d + 4 + rnd() * 6; }
   }
+  // nobody strolls inside the walls of the stadium: those who are there come with the match
+  offPitch = (x, z) => { if (x < 911 || x > 1088 || z < 501 || z > 667) return false; let odd = false; for (let i = 0, j = WALL.length - 1; i < WALL.length; j = i++) { const [a, b] = WALL[i], [c, d] = WALL[j]; if (b > z !== d > z && x < (c - a) * (z - b) / (d - b) + a) odd = !odd; } return odd; };
   play(near) {
     if (!this.match && !this.friendly || Math.hypot(near.x - PITCH.x, near.z - PITCH.z) > 420) { this.ball.visible = this.ring0.visible = false; if (this.flag) this.flag.visible = false; this.game = null; this.hush(); return; }
     if (!this.game) this.kickoff();
@@ -305,7 +342,7 @@ export class Life {
     const xz = (u, v) => [P.x + u * P.ax + v * P.wx, P.z + u * P.az + v * P.wz], ours = !this.match;
     // shirt, shorts, and whether the name of the club is on the back
     const kit = [ours ? [[.56, .015, .03], [.56, .015, .03], 2] : [[.04, .3, .1], [.02, .02, .025], 1], [[.75, .75, .72], [.07, .12, .35], 1], [[.02, .33, .42], [.02, .02, .02], 1], [[.03, .03, .035], [.03, .03, .035], 1]];
-    const put = (p, k, i) => {
+    people.off = null; const put = (p, k, i) => {
       const [x, z] = xz(p.u, p.v), hd = Math.atan2(p.fu * P.ax + p.fv * P.wx, -(p.fu * P.az + p.fv * P.wz)), kt = (g.now - p.kick) / .4;
       const [mode, ph] = kt < 1 && p.sp < 5 ? [.45, -.7 + 2.1 * Math.min(1, kt * 1.6)] : p.cheer > 0 && p.sp < 2.8 ? [.15, 0] : p.sp > 2.8 ? [1.4, p.ph] : p.sp > .3 ? [1, p.ph] : [0, 0];
       people.kit = kit[k]; people.put(x, z, hd, mode, ph, false, g.ids[i], false);
@@ -316,7 +353,11 @@ export class Life {
       people.kit = q < .5 ? [[.03, .03, .035], q < .2 ? [.2, .21, .23] : [.05, .06, .09], 0] : q < .64 && ours ? [[.5, .02, .03], [.05, .06, .09], 0] : null;
       people.put(c.x, c.z, c.hd, up || c.n === 900 ? .15 : c.sit ? 2 : 0, 0, c.n !== 900 && c.n % 8 === 0, g.ids[24 + i], false);
     });
-    people.floor = null; people.kit = null; if (this.flag) this.flag.visible = ours;
+    people.floor = null; g.bench.forEach((c, i) => { // their own goal lifts them off the bench
+      const up = g.joy > 0 && g.kicks === 1 - c.side; people.kit = c.wear === 2 ? [[.03, .03, .035], [.04, .04, .05], 0] : c.wear ? kit[c.side] : [c.side ? [.05, .08, .2] : [.05, .05, .055], kit[c.side][1], 0];
+      people.put(c.x, c.z, c.hd, up ? .15 : c.sit ? 2 : 0, 0, false, g.ids[124 + i], false);
+    });
+    people.kit = null; people.off = this.offPitch; if (this.flag) this.flag.visible = ours;
     const [x, z] = xz(g.ball.u, g.ball.v); this.ball.position.set(x, this.en.city.height(x, z) + .17 + g.ball.h, z); this.ball.visible = true;
     const me = this.on ? g.men[9] : null; this.ring0.visible = !!me;
     if (me) { const [x, z] = xz(me.u, me.v); this.ring0.position.set(x, this.en.city.height(x, z) + .07, z); }
@@ -343,7 +384,7 @@ export class Life {
     };
     for (let i = -3; i <= 3; i++) add(i * 12.4, -33.9, 1, 0, 11.6, 1);
     for (const i of [-2, -1, 1, 2]) for (const e of [-1, 1]) add(e * 54, i * 12 - Math.sign(i) * 2, 0, 1, 11, 1);
-    add(0, 39, 1, 0, 34, 3); // the large one, behind the benches
+    add(0, 50.8, .9994, -.0228, 30, 1.75); // the large one, on the wall behind the benches
     const paint = words => {
       const g = new this.Geo(); g.setAttribute('position', new this.Attr(pos, 3)); g.setAttribute('normal', new this.Attr(nor, 3)); g.setAttribute('uv', new this.Attr(uv, 2));
       const m = new this.Mesh(g, new this.Mat({ uniforms: { ...this.U, words: { value: words } },
@@ -395,7 +436,7 @@ export class Life {
         const now = [.3, .65, 1].map(arm); if (was) now.forEach((p, q) => bar(was[q], p, .014, .014, TUBE)); was = now;
       }
     }
-    this.rooms(bar);
+    this.rooms(bar); this.huts(bar);
     const g = new this.Geo(); for (const [n, v, k] of [['position', pos, 3], ['normal', nor, 3], ['tint', col, 4], ['uv', uv, 2]]) g.setAttribute(n, new this.Attr(v, k));
     const m = new this.Mesh(g, new this.Mat({ uniforms: { ...this.U }, side: 2,
       vertexShader: this.md + 'attribute vec4 tint; varying vec4 vC; varying vec2 vT; varying vec3 vW; varying vec3 vN; void main(){ vC=tint; vT=uv; vN=normal; vW=position; gl_Position=projectionMatrix*viewMatrix*vec4(position,1.); }',
@@ -411,6 +452,31 @@ export class Life {
         vertexShader: this.md + 'uniform vec3 hand; varying vec2 vT; varying vec3 vW; varying float vK; void main(){ vT=uv; vK=position.z; float s=.45*sin(uTime*2.1), c=cos(s); vec2 q; float w=0.; if(vK>.5){ q=vec2(position.x*1.75,1.15+position.y*1.2-position.x*.22*(1.+.4*sin(uTime*2.1))); w=.16*position.x*sin(position.x*7.-uTime*7.)+.05*sin(position.y*5.+uTime*4.)*position.x; } else q=vec2((position.x-.5)*.035,position.y*2.4-.35); q=vec2(q.x*c+q.y*sin(s),q.y*c-q.x*sin(s)); vec3 p=hand+vec3(w,q.y,q.x); vW=p; gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }',
         fragmentShader: this.pd + 'uniform sampler2D words; varying vec2 vT; varying vec3 vW; varying float vK; void main(){ vec3 N=normalize(cross(dFdx(vW),dFdy(vW))); if(dot(N,cameraPosition-vW)<0.) N=-N; vec2 q=vT; if(cameraPosition.x>vW.x) q.x=1.-q.x; vec3 a=vK>.5?texture2D(words,q).rgb:vec3(.3,.22,.14); gl_FragColor=vec4(fog(lit(a,N,vW,1.)+a*.12*(1.-uNight),vW,cameraPosition),1.); }' }));
       this.flag.renderOrder = 8; this.flag.frustumCulled = false; this.flag.visible = false; this.en.scene.add(this.flag);
+    }
+  }
+
+  // a shelter: a frame of iron, a back of ribbed sheet, a round white roof, and the bench inside
+  huts(bar) {
+    const WHITE = [.72, .72, .69, 0], SHEET = [.5, .5, .45, 0], RIB = [.36, .36, .32, 0], PANE = [.58, .62, .62, 0], BLACK = [.03, .03, .035, 0], BIN = [.2, .24, .06, 0], LID = [.06, .2, .5, 0], RED = [.6, .06, .04, 0];
+    for (const H of HUTS) {
+      const h = H.half, D = 1.6, y0 = Math.max(...[-h, 0, h].map(a => this.en.city.height(...hut(H, a, .8)))), at = (a, b, y) => { const [x, z] = hut(H, a, b); return [x, y0 + y, z]; }, I = H.c;
+      const box = (a0, a1, b0, b1, l, t, c) => bar(at(a0, (b0 + b1) / 2, (l + t) / 2), at(a1, (b0 + b1) / 2, (l + t) / 2), b1 - b0, t - l, c);
+      box(-h - .1, h + .1, -.1, D + .1, -.5, .04, [.4, .39, .36, 0]);
+      box(-h, h, D - .03, D, .04, 2.1, SHEET); for (let a = -h + .1; a < h; a += .22) box(a - .025, a + .025, D - .06, D - .03, .04, 2.1, RIB);
+      for (const a of [-h, h]) {
+        for (const b of [0, D]) box(a - .04, a + .04, b - .04, b + .04, 0, 2.12, I);
+        box(a - .012, a + .012, 0, D, .04, 1, WHITE); box(a - .012, a + .012, 0, D, 1.05, 2.1, PANE); for (const y of [1.02, 2.1]) box(a - .03, a + .03, 0, D, y - .03, y + .03, I);
+      }
+      for (const b of [0, D]) box(-h, h, b - .035, b + .035, 2.07, 2.14, I);
+      const arc = t => [D / 2 - Math.cos(t) * (D / 2 + .14), 2.12 + Math.sin(t) * .5], N = 10; // the roof, and its round ends
+      for (let i = 0; i < N; i++) {
+        const p = arc(Math.PI * i / N), q = arc(Math.PI * (i + 1) / N); bar(at(0, ...p), at(0, ...q), 2 * h + .24, .035, WHITE);
+        for (const a of [-h, h]) { const m = (p[0] + q[0]) / 2, w = Math.abs(q[0] - p[0]); box(a - .012, a + .012, m - w / 2, m + w / 2, 2.1, (p[1] + q[1]) / 2, WHITE); }
+      }
+      box(-h + .1, h - .1, .92, 1.34, .39, .45, I); box(-h + .1, h - .1, 1.42, 1.47, .62, .98, I); for (const a of [-h + .4, 0, h - .4]) box(a - .03, a + .03, .98, 1.3, .04, .39, I);
+      const s = H.u < 0 ? -1 : 1; // the bin, the bags, the crate with the bottles
+      box(s * (h + 1) - .26, s * (h + 1) + .26, .9, 1.42, -.1, .74, BIN); box(s * (h + 1) - .29, s * (h + 1) + .29, .87, 1.45, .74, .8, LID);
+      box(-.9, -.35, .12, .42, .04, .34, BLACK); box(1.2, 1.62, .05, .33, .04, .26, RED); for (const a of [1.28, 1.41, 1.54]) box(a - .035, a + .035, .15, .22, .26, .4, WHITE);
     }
   }
 
@@ -464,10 +530,10 @@ export class Life {
   // ---- to play with them
   controls() {
     const { X } = this, rig = this.en.rig, act = k => e => { e?.preventDefault?.(); if (this.game) this.game.act = k; };
-    this.score = X('b', {}, ''); this.want = [0, 0, false]; this.stick = [0, 0];
-    this.hud = X('div', { class: 'walkbar playbar', hidden: true }, X('div', { class: 'score' }, X('img', { src: '/city/kornosfc.png', alt: '' }), this.score),
+    this.score = X('b', {}, ''); this.time = X('time', {}, '00:00'); this.want = [0, 0, false]; this.stick = [0, 0];
+    this.hud = X('div', { class: 'walkbar playbar', hidden: true }, X('div', { class: 'score' }, X('img', { src: './city/kornosfc.png', alt: '' }), this.score, this.time),
       X('p', { class: 'keys' }, this.t('Βελάκια ή WASD για τρέξιμο, Shift για σπριντ, κενό για πάσα (ή για να ζητήσεις μπάλα), F για σουτ, Q και E για να κοιτάξεις γύρω.', 'Arrows or WASD to run, Shift to sprint, Space to pass (or to call for the ball), F to shoot, Q and E to look around.')),
-      X('p', { class: 'see' }, X('button', { type: 'button', onclick: () => this.leave() }, this.t('Βγες από το παιχνίδι', 'Leave the match'))));
+      X('p', { class: 'see' }, X('button', { type: 'button', onclick: () => this.fresh() }, this.t('Νέο παιχνίδι', 'New match')), X('button', { type: 'button', onclick: () => this.leave() }, this.t('Βγες από το παιχνίδι', 'Leave the match'))));
     const knob = X('i', {}), base = X('div', { class: 'stick' }, knob), drag = e => { const r = base.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * 2 - 1, y = (e.clientY - r.top) / r.height * 2 - 1, n = Math.max(1, Math.hypot(x, y)); this.stick = [x / n, -y / n]; knob.style.transform = `translate(${x / n * 36}px,${y / n * 36}px)`; }, drop = () => { this.stick = [0, 0]; knob.style.transform = ''; };
     base.addEventListener('pointerdown', e => { base.setPointerCapture(e.pointerId); drag(e); }); base.addEventListener('pointermove', e => { if (base.hasPointerCapture(e.pointerId)) drag(e); });
     for (const k of ['pointerup', 'pointercancel', 'lostpointercapture']) base.addEventListener(k, drop);
@@ -481,19 +547,31 @@ export class Life {
       if (k === 'escape') { e.stopImmediatePropagation(); return this.leave(); }
       if (!e.repeat && (k === ' ' || k === 'f' || k === 'φ')) act(k === ' ' ? 'pass' : 'shot')();
     }, true);
+    addEventListener('pagehide', () => { if (this.on) this.keep(); });
     const ended = rig.onWalkEnd; rig.onWalkEnd = () => { ended?.(); this.ended(); };
     const ring = []; for (let i = 0; i < 28; i++) for (const j of [i, i + 1]) ring.push(Math.cos(j / 28 * 6.2832) * .62, 0, Math.sin(j / 28 * 6.2832) * .62);
     this.ring0 = new this.Seg(new this.SegGeo().setPositions(ring), new this.SegMat({ color: 0xffd9a0, linewidth: 3, transparent: true, depthWrite: false }));
     this.ring0.renderOrder = 46; this.ring0.frustumCulled = false; this.ring0.visible = false; this.en.scene.add(this.ring0);
   }
+  // the score of the one who plays is kept for some hours, also when the page is closed
+  keep() { const g = this.game; if (g && !g.over && (g.clock > 0 || g.score[0] + g.score[1])) try { localStorage.setItem('kornos.match', JSON.stringify({ score: g.score, clock: Math.floor(g.clock), half: g.half, at: Date.now() })); } catch {} }
+  kept() { try { const k = JSON.parse(localStorage.getItem('kornos.match')), c = k?.clock ?? 0; return k && Date.now() - k.at < 6 * 36e5 && k.score?.length === 2 && k.score.every(Number.isInteger) && c >= 0 && c < HALF * 2 && (k.score[0] + k.score[1] > 0 || c > 60) ? { score: k.score, clock: c, half: k.half === 2 ? 2 : 1 } : null; } catch { return null; } }
+  forget() { try { localStorage.removeItem('kornos.match'); } catch {} }
+  fresh() { this.forget(); document.activeElement?.blur?.(); this.kickoff(); this.tell(); this.tick(); }
+  tick() { const g = this.game, text = g.over ? this.t('Τέλος', 'Full time') : !g.run && g.half === 2 && g.clock === HALF ? this.t('Ημίχρονο', 'Half-time') : mmss(g.clock); if (this.time.textContent !== text) this.time.textContent = text; }
   tell() { const s = this.game?.score ?? [0, 0]; this.score.textContent = this.t(`Κόρνος ${s[0]} – ${s[1]} Φιλοξενούμενοι`, `Kornos ${s[0]} – ${s[1]} Visitors`); }
+  // from a button or from the link …/#match
+  open() {
+    const d = this.drive?.(); if (d?.on) d.stop();
+    if (this.match) { this.app.select(null); this.app.close(); if (this.en.rig.walk) this.walk.stop(); this.en.rig.flyTo({ x: PITCH.x, z: PITCH.z, dist: 260, tilt: 55 }, 2); } else this.join();
+  }
   join() {
     if (this.match || this.on) return;
     const rig = this.en.rig, az = Math.atan2(PITCH.ax, -PITCH.az) * 180 / Math.PI, dist = rig.walk ? this.walk.dist : rig.goal.dist;
     this.friendly = true; this.app.select(null); this.app.close(); document.activeElement?.blur?.();
-    this.kickoff(); this.walk.start(PITCH.x, PITCH.z, az); this.walk.dist = dist; this.walk.el.hidden = true; this.walk.shot.hidden = true;
+    this.kickoff(); { const k = this.kept(); if (k) { Object.assign(this.game, { score: [...k.score], clock: k.clock, half: k.half, kicks: k.half - 1 }); this.say(this.t(`Συνεχίζεις από το ${k.score[0]} – ${k.score[1]}, στο ${mmss(k.clock)}`, `You go on from ${k.score[0]} – ${k.score[1]}, at ${mmss(k.clock)}`)); } } this.walk.start(PITCH.x, PITCH.z, az); this.walk.dist = dist; this.walk.el.hidden = true; this.walk.shot.hidden = true;
     document.body.classList.add('playing'); this.hud.hidden = this.pads.hidden = false; this.bar.hidden = true; this.far = 10; this.side = this.up = 0; this.az = this.azWas = az; this.pitchWas = 0;
-    const w = rig.walk; w.pitch = 0; w.car = this; this.on = true; this.cam = null; this.tell(); this.en.resize();
+    const w = rig.walk; w.pitch = 0; w.car = this; this.on = true; this.cam = null; this.tell(); this.tick(); this.en.resize();
   }
   // where the ball is: a mark above it, or at the edge of the screen an arrow towards it
   point(b, az, cx, cz) {
@@ -507,7 +585,7 @@ export class Life {
   leave() { if (this.on) this.walk.stop(); }
   ended() {
     if (!this.on) return;
-    this.on = false; if (this.en.rig.walk?.car === this) this.en.rig.walk.car = null;
+    this.keep(); this.on = false; if (this.en.rig.walk?.car === this) this.en.rig.walk.car = null;
     this.hud.hidden = this.pads.hidden = this.mark.hidden = true; this.want = [0, 0, false]; document.body.classList.remove('playing'); this.look();
   }
   zoom(dy) { this.far = clamp(this.far * Math.exp(clamp(dy, -200, 200) * .0012), 5, 24); }
@@ -519,7 +597,8 @@ export class Life {
     let f = +has('arrowup', 'w', 'ς') - +has('arrowdown', 's', 'σ') + this.stick[1], r = +has('arrowright', 'd', 'δ') - +has('arrowleft', 'a', 'α') + this.stick[0];
     const turn = +has('e', 'ε') - +has('q', ';'); if (turn) this.side = clamp(this.side + turn * 150 * dt, -170, 170);
     { const g = this.game, o = g?.ball, mine = g && g.by === 9, U = mine ? 50 : o?.u ?? 50, V = mine ? 0 : o?.v ?? 0, du = U - (p?.u ?? 0), dv = V - (p?.v ?? 0);
-      if (g && g.wait <= 0 && Math.hypot(du, dv) > (mine ? 1 : 3.5)) { const to = Math.atan2(du * P.ax + dv * P.wx, -(du * P.az + dv * P.wz)) * 180 / Math.PI, d = wrap(to - this.az); this.az += clamp(d * (1 - Math.exp(-dt * 2.4)), -130 * dt, 130 * dt); } }
+      if (g && !g.back && g.wait <= 0 && Math.hypot(du, dv) > (mine ? 1 : 3.5)) { const to = Math.atan2(du * P.ax + dv * P.wx, -(du * P.az + dv * P.wz)) * 180 / Math.PI, d = wrap(to - this.az); this.az += clamp(d * (1 - Math.exp(-dt * 2.4)), -130 * dt, 130 * dt); } }
+    if (this.game?.back) { const d = wrap(Math.atan2(P.ax, -P.az) * 180 / Math.PI - this.az); this.az += clamp(d * (1 - Math.exp(-dt * 1.8)), -110 * dt, 110 * dt); }
     const az = this.az + this.side, a = az * Math.PI / 180, sx = Math.sin(a), sz = -Math.cos(a), X = sx * f - sz * r, Z = sz * f + sx * r;
     this.want = [X * P.ax + Z * P.az, X * P.wx + Z * P.wz, has('shift') || Math.hypot(...this.stick) > .93];
     const b = this.game?.ball, u = p?.u ?? 0, v = p?.v ?? 0, x = P.x + u * P.ax + v * P.wx, z = P.z + u * P.az + v * P.wz;
