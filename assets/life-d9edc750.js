@@ -32,7 +32,7 @@ export class Life {
     const { X, people, meet } = this;
     this.hold = { hover: this.shape(.16, 2), pick: this.shape(.3, 4) };
     this.ball = this.sphere(); this.en.scene.add(this.ball);
-    this.chip = X('button', { type: 'button', onclick: () => { if (!this.match) { this.friendly = !this.friendly; this.game = null; this.look(); } } });
+    this.chip = X('button', { type: 'button', onclick: () => { if (this.match) return; if (this.friendly) return this.end(); this.friendly = true; this.game = null; this.look(); } });
     this.joinB = X('button', { type: 'button', class: 'join', onclick: () => this.join() }, this.t('Μπες στο παιχνίδι', 'Join the match'));
     const hit = this.walk.hit.bind(this.walk); this.walk.hit = (x, z) => walled(x, z) || hit(x, z);
     this.bar = X('div', { class: 'matchbar', hidden: true }, this.chip, this.joinB);
@@ -533,7 +533,7 @@ export class Life {
     this.score = X('b', {}, ''); this.time = X('time', {}, '00:00'); this.want = [0, 0, false]; this.stick = [0, 0];
     this.hud = X('div', { class: 'walkbar playbar', hidden: true }, X('div', { class: 'score' }, X('img', { src: './city/kornosfc.png', alt: '' }), this.score, this.time),
       X('p', { class: 'keys' }, this.t('Βελάκια ή WASD για τρέξιμο, Shift για σπριντ, κενό για πάσα (ή για να ζητήσεις μπάλα), F για σουτ, Q και E για να κοιτάξεις γύρω.', 'Arrows or WASD to run, Shift to sprint, Space to pass (or to call for the ball), F to shoot, Q and E to look around.')),
-      X('p', { class: 'see' }, X('button', { type: 'button', onclick: () => this.fresh() }, this.t('Νέο παιχνίδι', 'New match')), X('button', { type: 'button', onclick: () => this.leave() }, this.t('Βγες από το παιχνίδι', 'Leave the match'))));
+      X('p', { class: 'see' }, X('button', { type: 'button', onclick: () => this.fresh() }, this.t('Νέο παιχνίδι', 'New match')), X('button', { type: 'button', onclick: () => this.leave() }, this.t('Βγες από το παιχνίδι', 'Leave the match')), X('button', { type: 'button', onclick: () => this.end() }, this.t('Τέλος φιλικού', 'End the friendly'))));
     const knob = X('i', {}), base = X('div', { class: 'stick' }, knob), drag = e => { const r = base.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * 2 - 1, y = (e.clientY - r.top) / r.height * 2 - 1, n = Math.max(1, Math.hypot(x, y)); this.stick = [x / n, -y / n]; knob.style.transform = `translate(${x / n * 36}px,${y / n * 36}px)`; }, drop = () => { this.stick = [0, 0]; knob.style.transform = ''; };
     base.addEventListener('pointerdown', e => { base.setPointerCapture(e.pointerId); drag(e); }); base.addEventListener('pointermove', e => { if (base.hasPointerCapture(e.pointerId)) drag(e); });
     for (const k of ['pointerup', 'pointercancel', 'lostpointercapture']) base.addEventListener(k, drop);
@@ -583,6 +583,8 @@ export class Life {
     e.style.transform = `translate(${r.left + r.width / 2 + Math.sin(a) * k}px,${r.top + r.height * .45 - Math.cos(a) * k}px) translate(-50%,-50%)`; e.firstChild.style.transform = `rotate(${a * 180 / Math.PI + 180}deg)`;
   }
   leave() { if (this.on) this.walk.stop(); }
+  // the friendly is over for good: the pitch empties and the score is not kept
+  end() { this.leave(); this.forget(); this.friendly = false; this.game = null; this.look(); this.say(this.t('Τέλος φιλικού', 'The friendly is over')); }
   ended() {
     if (!this.on) return;
     this.keep(); this.on = false; if (this.en.rig.walk?.car === this) this.en.rig.walk.car = null;
