@@ -9,7 +9,7 @@ const can = 'serviceWorker' in navigator && 'PushManager' in window && 'Notifica
 const lang = () => document.documentElement.lang.startsWith('en') ? 'en' : 'el';
 const key = s => Uint8Array.from(atob(s.replaceAll('-', '+').replaceAll('_', '/')), c => c.charCodeAt(0));
 let app, ask = null, busy = false;
-const again = () => { if (app?.open === 'settings') app.renderSettings(); };
+const again = () => { if (app?.open === 'settings') app.renderSettings(); Pwa.badge(); };
 addEventListener('beforeinstallprompt', e => { ask = e; again(); });
 addEventListener('appinstalled', () => { ask = null; again(); });
 
@@ -27,7 +27,7 @@ export const Pwa = {
   // the open page tells of aircraft too, unless this phone asked for messages without them
   air() { return !this.on || this.want.air; },
   async start(a) {
-    app = a;
+    app = a; this.badge();
     if (!('serviceWorker' in navigator)) return;
     navigator.serviceWorker.addEventListener('message', e => { const id = e.data?.open; if (id && app.live.entities.has(id)) app.select({ t: 'entity', id }, true); else if (id && app.live.events.has(id)) app.select({ t: 'event', id }, true); });
     try {
@@ -68,11 +68,25 @@ export const Pwa = {
     const old = this.want; this.want = { ...old, [k]: on };
     try { await this.join(); put('want', this.want); } catch { this.want = old; app.say(app.Y('That was not saved. Try again later.')); again(); }
   },
+  async offer() {
+    const e = ask;
+    if (e) { ask = null; e.prompt(); await e.userChoice; return again(); }
+    if (app.open !== 'settings') app.toggle('settings');
+    document.querySelector('.drawer .pwahow')?.scrollIntoView({ block: 'center' });
+  },
+  // the button beside the title: on phones only, where the map can be installed and is not yet
+  badge() {
+    const at = document.querySelector('.mast'), old = at?.querySelector('.getapp'), show = phone && !asApp() && (ask || iPhone || !('onbeforeinstallprompt' in window));
+    if (!at || !!old === !!show) return;
+    if (old) return old.remove();
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'getapp'; b.textContent = lang() === 'en' ? 'Install app' : 'Εγκατάσταση'; b.title = lang() === 'en' ? 'Put the map on your phone as an app' : 'Βάλε τον χάρτη στο κινητό σαν εφαρμογή'; b.onclick = () => this.offer();
+    at.append(b);
+  },
   install(X) {
     if (asApp()) return [];
-    const how = ask ? X('p', { class: 'acts' }, X('button', { class: 'pri', onclick: async () => { const e = ask; ask = null; e.prompt(); await e.userChoice; again(); } }, 'Install the app'))
-      : iPhone ? X('p', { class: 'quiet' }, 'On iPhone: press Share, then Add to Home Screen, and open the map from its new icon. Notifications work only from there.')
-      : phone ? X('p', { class: 'quiet' }, 'In the menu of the browser choose Install app or Add to Home screen.') : null;
+    const how = ask ? X('p', { class: 'acts' }, X('button', { class: 'pri', onclick: () => this.offer() }, 'Install the app'))
+      : iPhone ? X('p', { class: 'quiet pwahow' }, 'On iPhone: press Share, then Add to Home Screen, and open the map from its new icon. Notifications work only from there.')
+      : phone ? X('p', { class: 'quiet pwahow' }, 'In the menu of the browser choose Install app or Add to Home screen.') : null;
     return how ? [X('div', { class: 'dh' }, X('h2', {}, 'App on your phone')), how] : [];
   },
   settings(a, X, Y) {
