@@ -12,3 +12,18 @@ binding = "CERTS"
 name = "LIMIT"
 namespace_id = "8731"
 simple = { limit = 10, period = 60 }
+
+# the messages to phones (push.js): what the map reads, the phones, and a look every minute
+[vars]
+LIVE = "https://kornos.vercel.app/api/live"
+
+[[durable_objects.bindings]]
+name = "PUSH"
+class_name = "Push"
+
+[[migrations]]
+tag = "push1"
+new_sqlite_classes = ["Push"]
+
+[triggers]
+crons = ["* * * * *"]

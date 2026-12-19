@@ -5,6 +5,9 @@
 //   GET  /k/el/N.png  the picture of the site's page N
 //   GET  /c/ID    the worker's own page: Facebook and LinkedIn read its picture, people are taken on to the site
 //   GET  /c/ID.png  its picture
+// /push and the look at the sky every minute: push.js
+import { look, push, Push } from './push.js';
+export { Push };
 const SITE = 'https://mariosmsk.github.io/kornos/';
 const ORIGINS = ['https://mariosmsk.github.io', 'https://kornos.live', 'https://www.kornos.live', 'http://127.0.0.1:8731', 'http://localhost:8731'];
 const PAGES = { el: 500, en: 100 };
@@ -70,6 +73,12 @@ export default {
       if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: { ...head, 'access-control-allow-methods': 'POST', 'access-control-allow-headers': 'content-type', 'access-control-max-age': '86400' } });
       return req.method === 'POST' ? add(req, env, url, head) : say(405, 'Not allowed', head);
     }
+    if (url.pathname === '/push') {
+      if (!ORIGINS.includes(from)) return say(403, 'Not allowed');
+      const head = { 'access-control-allow-origin': from, vary: 'origin' };
+      if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: { ...head, 'access-control-allow-methods': 'GET, POST, DELETE', 'access-control-allow-headers': 'content-type', 'access-control-max-age': '86400' } });
+      return ['GET', 'POST', 'DELETE'].includes(req.method) ? push(req, env, say, head) : say(405, 'Not allowed', head);
+    }
     const k = url.pathname.match(/^\/(k\/(?:el|en)\/\d{1,4})\.png$/);
     if (k && ['GET', 'HEAD'].includes(req.method)) {
       const b = await env.CERTS.get(k[1], 'arrayBuffer');
@@ -83,4 +92,5 @@ export default {
     if (m[2]) return new Response(value, { headers: { 'content-type': 'image/png', ...safe } });
     return new Response(page(`${url.origin}/c/${m[1]}`, metadata?.lang === 'en' ? 'en' : 'el'), { headers: { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'", ...safe } });
   },
+  async scheduled(_, env) { await look(env); },
 };
