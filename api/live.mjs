@@ -865,8 +865,140 @@ var lightning_default = defineAdapter({
   }
 });
 
+// news about the village: headlines only, each one a link to the paper that wrote it
+var NEWS = "https://news.google.com/rss/search?hl=el&gl=CY&ceid=CY:el&q=";
+var bare = (s) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+var words = (s) => new Set(bare(s).match(/[a-zα-ω]{4,}/g)?.map((w) => w.slice(0, 6)) ?? []);
+var unxml = (s) => plain(plain((s ?? "").replace(/<!\[CDATA\[|\]\]>/g, ""), 400), 220);
+function headlines(xml, now = Date.now()) {
+  const out = [];
+  for (const [, it] of xml.matchAll(/<item>([\s\S]*?)<\/item>/g)) {
+    const tag = (k) => new RegExp(`<${k}[^>]*>([\\s\\S]*?)</${k}>`).exec(it)?.[1] ?? "";
+    const from = unxml(tag("source")), t = Date.parse(tag("pubDate")), url = plain(tag("link"), 4000), full = unxml(tag("title"));
+    const title = from && full.endsWith(" - " + from) ? full.slice(0, -from.length - 3) : full;
+    if (/Κ[οό]ρνο[ςυ]?(?![α-ωά-ώ])|ΚΟΡΝΟ/.test(title) && now - t < 45 * 864e5 && t < now + 36e5 && /^https:\/\//.test(url)) out.push({ title, from: from.replace(/^https?:\/\/(www\.)?|\/$/g, ""), t, url });
+  }
+  return out;
+}
+// the same story from many papers is told once, by the first that wrote it
+function stories(list) {
+  const kept = [];
+  for (const n of [...list].sort((a, b) => a.t - b.t)) {
+    const w = words(n.title), same = kept.find((k) => Math.abs(k.t - n.t) < 2 * 864e5 && [...w].filter((x) => k.w.has(x)).length >= 0.4 * Math.min(w.size, k.w.size));
+    if (same) { if (same.from !== n.from) same.also.add(n.from); } else kept.push({ ...n, w, also: new Set() });
+  }
+  return kept.sort((a, b) => b.t - a.t);
+}
+var news_default = defineAdapter({
+  id: "kornos-news",
+  intervalMs: 30 * 6e4,
+  async poll(ctx) {
+    const got = await Promise.allSettled(["Κόρνος", "Κόρνο", "Κόρνου"].map((q) => ctx.text(NEWS + encodeURIComponent(`"${q}" when:45d`), { timeoutMs: 6e3 })));
+    const ok = got.filter((g) => g.status === "fulfilled");
+    if (!ok.length) throw new Error("no news feed");
+    const seen = new Map(ok.flatMap((g) => headlines(g.value)).map((n) => [n.url, n]));
+    ctx.setEvents(stories([...seen.values()]).slice(0, 10).map((n) => ({
+      id: `kornos-news:${n.t}`,
+      kind: "news",
+      source: "kornos-news",
+      basis: "observed",
+      title: n.title,
+      place: n.from,
+      ...n.also.size ? { detail: `Το έγραψαν επίσης: ${[...n.also].slice(0, 5).join(", ")}.` } : {},
+      t: n.t,
+      severity: 1,
+      url: n.url,
+      expires: Date.now() + 2 * 36e5,
+      props: { league: "Ειδήσεις" }
+    })));
+  }
+});
+// what the municipality of Lefkara announces: what names Kornos, in its title or its text, and what is for the whole municipality
+var DIMOS = "https://lefkara.org.cy/el/news";
+function announcements(html) {
+  return html.split('<article class="news-list-item"').slice(1).map((a) => {
+    const d = /class="news-date">\s*(\d\d)-(\d\d)-(\d{4})/.exec(a), url = /href="\s*(https:\/\/lefkara\.org\.cy\/el\/news-details\/[^"]+)"/.exec(a)?.[1].trim(), title = plain(/class="news-title">([\s\S]*?)<\/h4>/.exec(a)?.[1], 220);
+    return d && url && title ? { title, url, t: localTime(`${d[3]}-${d[2]}-${d[1]}T09:00`) } : null;
+  }).filter(Boolean);
+}
+var namesKornos = (s) => /(^|[^α-ω])κορνο/.test(bare(s));
+var elsewhere = (title) => /(^|[^α-ω])δ\.?\s?δ\.?([^α-ω]|$)|λευκαρα/.test(bare(title));
+var dimos_default = defineAdapter({
+  id: "dimos-lefkaron",
+  intervalMs: 60 * 6e4,
+  async poll(ctx) {
+    const list = announcements(await ctx.text(DIMOS, { timeoutMs: 8e3 })), now = Date.now();
+    if (!list.length) throw new Error("no announcements");
+    const kept = await Promise.all(list.filter((n) => now - n.t < 45 * 864e5 && n.t < now + 864e5).map(async (n) => {
+      if (namesKornos(n.title)) return n;
+      let text = ctx.cacheGet(n.url);
+      if (text === void 0) try {
+        const page = await ctx.text(n.url, { timeoutMs: 6e3 });
+        text = plain(page.replace(/<(nav|header|footer)[\s\S]*?<\/\1>/gi, " "), 2e4);
+        ctx.cacheSet(n.url, text);
+      } catch {
+        text = "";
+      }
+      return namesKornos(text) || !elsewhere(n.title) ? n : null;
+    }));
+    ctx.setEvents(kept.filter(Boolean).map((n) => ({
+      id: `dimos-lefkaron:${n.url.slice(n.url.lastIndexOf("/") + 1)}`,
+      kind: "news",
+      source: "dimos-lefkaron",
+      basis: "observed",
+      title: n.title,
+      t: Math.min(n.t, now),
+      severity: 1,
+      url: encodeURI(n.url),
+      expires: now + 3 * 36e5,
+      props: { league: "Ανακοίνωση" }
+    })));
+  }
+});
+// the posts of the Facebook page of Kornos, through a service that makes a feed of them; its address is the setting FACEBOOK_RSS on Vercel
+var FACEBOOK = globalThis.process?.env?.FACEBOOK_RSS?.trim();
+var facebook_default = defineAdapter({
+  id: "kornos-facebook",
+  intervalMs: 30 * 6e4,
+  async poll(ctx) {
+    const xml = await ctx.text(FACEBOOK, { timeoutMs: 6e3 }), now = Date.now(), ev = [];
+    if (!/<(rss|feed)\b/.test(xml)) throw new Error("not a feed");
+    for (const [, it] of xml.matchAll(/<item>([\s\S]*?)<\/item>/g)) {
+      const tag = (k) => new RegExp(`<${k}[^>]*>([\\s\\S]*?)</${k}>`).exec(it)?.[1] ?? "", t = Date.parse(tag("pubDate")), url = plain(tag("link"), 4000), title = unxml(tag("title")) || unxml(tag("description"));
+      if (!title || !/^https:\/\//.test(url) || !(now - t < 45 * 864e5) || t > now + 36e5) continue;
+      ev.push({ id: `kornos-facebook:${t}`, kind: "news", source: "kornos-facebook", basis: "observed", title: title.length > 160 ? title.slice(0, 159).trimEnd() + "…" : title, t, severity: 1, url, expires: now + 2 * 36e5, props: { league: "Ανάρτηση" } });
+    }
+    ctx.setEvents(ev.sort((a, b) => b.t - a.t).slice(0, 8));
+  }
+});
+// the matches of the rural league of Nicosia that are played at the stadium of Kornos
+var CLUBS = { apop: "ΑΠΟΠ Παλαιχωρίου", aris: "Άρης Πέρα Ορεινής", "ate-pek": "ΑΤΕ-ΠΕΚ Εργατών", doxa: "Δόξα Παλαιομετόχου", enab: "ΕΝΑΒ Αγίας Βαρβάρας", ethnikos: "Εθνικός Δευτεράς", evagoras: "Ευαγόρας Αγίων Τριμιθιάς", kormakitis: "Κορμακίτης", lenas: "Λένας Χανδριών", parthenonas: "Παρθενώνας Λατσιών", stavraetos: "Σταυραετός Κλήρου", thoi: "ΘΟΙ Καπέδων" };
+function fixtures(html) {
+  const s = [...html.matchAll(/self\.__next_f\.push\(\[1,("(?:[^"\\]|\\.)*")\]\)/g)].map((m) => JSON.parse(m[1])).join("");
+  return [...s.matchAll(/\{"id":"[^"]+","season":[^{}]*\}/g)].map((m) => JSON.parse(m[0]));
+}
+var epopl_default = defineAdapter({
+  id: "epopl",
+  intervalMs: 30 * 6e4,
+  async poll(ctx) {
+    const all = fixtures(await ctx.text("https://epopl.org.cy/agones", { timeoutMs: 6e3 })), now = Date.now(), ev = [];
+    if (!all.length) throw new Error("no fixtures");
+    for (const m of all) {
+      if (!/Κόρνο/.test(m.venue ?? "") || !/^\d\d:\d\d$/.test(m.kickoff ?? "")) continue;
+      const start = localTime(`${m.date}T${m.kickoff}`), end = start + 110 * 6e4, home = CLUBS[m.homeId] ?? m.homeId, away = CLUBS[m.awayId] ?? m.awayId, done = typeof m.homeGoals === "number" && typeof m.awayGoals === "number";
+      if (!start || start > now + 8 * 864e5 || now > end + 5 * 864e5) continue;
+      const base = { source: "epopl", basis: "observed", ...spot(34.91734, 33.40426), place: "Δημοτικό Στάδιο Κόρνου", severity: 1, url: "https://epopl.org.cy/agones", expires: now + 2 * 36e5 };
+      const props = { league: "Πρωτάθλημα ΕΠΟΠΛ", home, away, ...done ? { score: `${m.homeGoals} – ${m.awayGoals}` } : {} };
+      if (now < end) ev.push({ ...base, id: `epopl:${m.id}`, kind: "sports", title: `${home} – ${away}`, t: start, start, end, props });
+      if (now < start) ev.push({ ...base, id: `epopl:${m.id}:soon`, kind: "news", title: `Αγώνας στο γήπεδο Κόρνου: ${home} – ${away}, ${new Date(start).toLocaleDateString("el-GR", { timeZone: CITY.tz, weekday: "long", day: "numeric", month: "long" })} στις ${m.kickoff}`, t: now - now % 36e5, props });
+      else if (done && now >= end) ev.push({ ...base, id: `epopl:${m.id}:result`, kind: "news", title: `Στο γήπεδο Κόρνου: ${home} – ${away} ${m.homeGoals}-${m.awayGoals}`, t: end, props });
+    }
+    ctx.setEvents(ev);
+  }
+});
+
 // tools/kornos-live.mjs
-var feeds = [cyprus_buses_default, aircraft_default, ...cynap_default.filter((a) => ["cynap-speeds", "cynap-events"].includes(a.id)), local_default.find((a) => a.id === "dom-stations"), firms_default, lightning_default];
+var feeds = [cyprus_buses_default, aircraft_default, ...cynap_default.filter((a) => ["cynap-speeds", "cynap-events"].includes(a.id)), local_default.find((a) => a.id === "dom-stations"), firms_default, lightning_default, news_default, epopl_default, dimos_default, ...FACEBOOK ? [facebook_default] : []];
 var references = /* @__PURE__ */ new Map();
 var cache = /* @__PURE__ */ new Map();
 var pending = /* @__PURE__ */ new Map();
