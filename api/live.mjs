@@ -796,7 +796,7 @@ function fires(points, now) {
 }
 var firms_default = defineAdapter({
   id: "firms",
-  intervalMs: 6e5,
+  intervalMs: 3e5,
   async poll(ctx) {
     const now = Date.now(), files = (await Promise.allSettled([["noaa-20-viirs-c2", "J1"], ["noaa-21-viirs-c2", "J2"], ["suomi-npp-viirs-c2", "SUOMI"]].map(([dir, f]) => ctx.text(`${FIRMS}${dir}/csv/${f}_VIIRS_C2_Europe_24h.csv`)))).filter((r) => r.status === "fulfilled" && /\n\S/.test(r.value)).map((r) => r.value);
     if (!files.length) throw new Error("no fire file with rows in it");
@@ -891,7 +891,7 @@ function stories(list) {
 }
 var news_default = defineAdapter({
   id: "kornos-news",
-  intervalMs: 30 * 6e4,
+  intervalMs: 15 * 6e4,
   async poll(ctx) {
     const got = await Promise.allSettled(["Κόρνος", "Κόρνο", "Κόρνου"].map((q) => ctx.text(NEWS + encodeURIComponent(`"${q}" when:45d`), { timeoutMs: 6e3 })));
     const ok = got.filter((g) => g.status === "fulfilled");
@@ -925,7 +925,7 @@ var namesKornos = (s) => /(^|[^α-ω])κορνο/.test(bare(s));
 var elsewhere = (title) => /(^|[^α-ω])δ\.?\s?δ\.?([^α-ω]|$)|λευκαρα/.test(bare(title));
 var dimos_default = defineAdapter({
   id: "dimos-lefkaron",
-  intervalMs: 60 * 6e4,
+  intervalMs: 15 * 6e4,
   async poll(ctx) {
     const list = announcements(await ctx.text(DIMOS, { timeoutMs: 8e3 })), now = Date.now();
     if (!list.length) throw new Error("no announcements");
@@ -987,7 +987,7 @@ function fixtures(html) {
 }
 var epopl_default = defineAdapter({
   id: "epopl",
-  intervalMs: 30 * 6e4,
+  intervalMs: 15 * 6e4,
   async poll(ctx) {
     const all = fixtures(await ctx.text("https://epopl.org.cy/agones", { timeoutMs: 6e3 })), now = Date.now(), ev = [];
     if (!all.length) throw new Error("no fixtures");
