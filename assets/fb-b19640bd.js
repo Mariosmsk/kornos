@@ -37,36 +37,72 @@ export const Fb = {
     meet.listen = function (p, t) { const same = this.partner?.id === p.id; if (!same) mates = this.people.met.filter(q => q.id !== p.id && Math.hypot(q.x - p.x, q.z - p.z) < 2.2).map(q => q.id); listen.call(this, p, t); if (asked) bar.classList.remove('small'); else if (!same) bar.classList.add('small'); };
     meet.click = function (x, y) { asked = true; try { return click.call(this, x, y); } finally { asked = false; } };
   },
-  // the news panel is pulled taller or shorter: up from its head on a phone, where it stands at the bottom, down from its lower edge on a wide screen
+  // the news panel. On a phone it stands at the bottom and is pulled up by its head. On a wide screen the head moves it anywhere, and its edges and corners make it wider or taller; a double press on the head puts it back
   pull(X, app) {
-    const box = app.root.querySelector('.feedbox'), head = box.querySelector('.feedhead'), grip = X('div', { class: 'grip', 'aria-hidden': 'true' }); box.append(grip);
-    const low = () => innerWidth <= 760, size = h => { box.classList.toggle('sized', h > 0); if (h > 0) box.style.setProperty('--fh', Math.round(h) + 'px'); };
-    const keep = h => { try { h > 0 ? localStorage.setItem('lb.feedh', Math.round(h)) : localStorage.removeItem('lb.feedh'); } catch {} };
-    try { size(+localStorage.getItem('lb.feedh') || 0); } catch {}
+    const box = app.root.querySelector('.feedbox'), head = box.querySelector('.feedhead'), steer = app.root.querySelector('.steer'), edge = c => X('div', { class: c, 'aria-hidden': 'true' });
+    const grip = edge('grip'), sides = { l: edge('edge l'), r: edge('edge r'), bl: edge('edge bl'), br: edge('edge br') }; box.append(grip, ...Object.values(sides));
+    const low = () => innerWidth <= 760, lim = (v, a, b) => Math.max(a, Math.min(b, v)); let st = {}; try { st = JSON.parse(localStorage.getItem('lb.feedbox')) ?? {}; } catch {}
+    const keep = () => { try { localStorage.setItem('lb.feedbox', JSON.stringify(st)); } catch {} };
+    let more = null; // a page of Facebook is open: more room for as long as it is
     const tall = () => app.feedOpen && app.feedEl.isConnected ? app.feedEl.offsetHeight : 0;
-    const cap = () => { const r = box.getBoundingClientRect(), s = app.root.querySelector('.steer')?.getBoundingClientRect(); return tall() + (low() ? r.top - 74 : (s?.height ? s.top : innerHeight) - 12 - r.bottom); };
-    let from = null, moved = false, h = 0, top = 0;
-    const down = e => { moved = false; if (e.button || app.open === 'feed') return; from = { id: e.pointerId, y: e.clientY, t: e.timeStamp, h: tall(), ly: e.clientY, lt: e.timeStamp, v: 0 }; };
+    const put = () => {
+      const h = Math.max(st.h || 0, more?.h || 0); box.classList.toggle('sized', h > 0); box.style.setProperty('--fh', Math.round(h) + 'px');
+      if (low()) { for (const k of ['width', 'left', 'top', 'right', 'bottom']) box.style[k] = ''; document.body.classList.remove('feedlong'); return; }
+      const w = lim(Math.max(st.w || 300, more?.w || 0), 260, innerWidth - 16); box.style.width = w + 'px';
+      const left = lim(Number.isFinite(st.x) ? st.side === 'l' ? st.x : innerWidth - st.x - w : innerWidth - 18 - w, 8, innerWidth - w - 8), top = lim(st.y ?? 18, 8, Math.max(8, innerHeight - box.offsetHeight - 8));
+      Object.assign(box.style, { left: left + 'px', top: top + 'px', right: 'auto', bottom: 'auto' });
+      // over the buttons of the map: they step to its left
+      const over = !!steer && left + w > innerWidth - 66 && top + box.offsetHeight + 10 > innerHeight - 18 - steer.offsetHeight;
+      document.body.classList.toggle('feedlong', over); if (over) document.body.style.setProperty('--sr', innerWidth - left + 12 + 'px');
+    };
+    const mark = (left, top, w) => { st.side = left + w / 2 < innerWidth / 2 ? 'l' : 'r'; st.x = st.side === 'l' ? left : innerWidth - left - w; st.y = top; };
+    put(); new ResizeObserver(put).observe(box); addEventListener('resize', put);
+    let from = null, moved = false;
+    const down = (e, how) => {
+      moved = false; if (e.button) return; const r = box.getBoundingClientRect(), t = tall();
+      from = { how, id: e.pointerId, px: e.clientX, py: e.clientY, l: r.left, t: r.top, w: r.width, h: t, cap: t + (low() ? r.top - 74 : innerHeight - 8 - r.bottom), ly: e.clientY, lt: e.timeStamp, v: 0 }; e.currentTarget.setPointerCapture(e.pointerId);
+    };
     const move = e => {
-      if (!from || e.pointerId !== from.id) return;
-      const way = low() ? 1 : -1, d = (from.y - e.clientY) * way; if (!moved && Math.abs(d) < 7) return;
-      if (!moved) { if (!app.feedOpen) { if (d < 0) return; app.foldFeed(); } moved = true; e.currentTarget.setPointerCapture(e.pointerId); box.classList.add('held'); top = cap(); }
-      const dt = e.timeStamp - from.lt; if (dt > 0) { from.v = .5 * from.v + .5 * (from.ly - e.clientY) * way / dt; from.ly = e.clientY; from.lt = e.timeStamp; }
-      h = Math.max(1, Math.min(top, from.h + d)); size(h);
+      if (!from || e.pointerId !== from.id) return; const f = from, dx = e.clientX - f.px, dy = e.clientY - f.py, up = low() ? -1 : 1;
+      if (!moved) {
+        if ((low() ? Math.abs(dy) : Math.hypot(dx, dy)) < 6) return;
+        if (f.how !== 'move' && f.how !== 'l' && f.how !== 'r' && !app.feedOpen) { if (dy * up < 0) return; app.foldFeed(); }
+        moved = true; box.classList.add('held'); if (more) { st.w = Math.max(st.w || 300, more.w || 0); st.h = f.h; more = { h: 0, w: 0 }; }
+      }
+      const dt = e.timeStamp - f.lt; if (dt > 0) { f.v = .5 * f.v + .5 * (e.clientY - f.ly) * up / dt; f.ly = e.clientY; f.lt = e.timeStamp; }
+      if (f.how === 'move') mark(lim(f.l + dx, 8, innerWidth - f.w - 8), lim(f.t + dy, 8, innerHeight - box.offsetHeight - 8), f.w);
+      if (f.how === 'h' || f.how.length === 2 && f.how !== 'move') st.h = lim(f.h + dy * up, 1, f.cap);
+      if (f.how === 'l' || f.how === 'bl') { st.w = lim(f.w - dx, 260, Math.min(760, f.l + f.w - 8)); mark(f.l + f.w - st.w, f.t, st.w); }
+      if (f.how === 'r' || f.how === 'br') { st.w = lim(f.w + dx, 260, Math.min(760, innerWidth - 8 - f.l)); mark(f.l, f.t, st.w); }
+      put();
     };
     const drop = e => {
-      if (!from) return; const v = e.timeStamp - from.lt > 90 ? 0 : from.v, was = from.h; from = null; box.classList.remove('held'); if (!moved) return;
-      if (v > .7 || h > top * .9) h = top; // a quick pull opens all of it, a quick push goes back one step
-      else if (v < -.7) h = was > innerHeight * .4 ? innerHeight * .24 : 0;
-      if (h < 70) { h = 0; if (app.feedOpen) app.foldFeed(); }
-      size(h); keep(h);
+      if (!from) return; const f = from, v = e.timeStamp - f.lt > 90 ? 0 : f.v; from = null; box.classList.remove('held'); if (!moved) return;
+      if (f.how !== 'move' && st.h) {
+        if (low() && (v > .7 || st.h > f.cap * .9)) st.h = f.cap; // a quick pull opens all of it, a quick push goes back one step
+        else if (low() && v < -.7) st.h = f.h > innerHeight * .4 ? innerHeight * .24 : 0;
+        if (st.h < 70) { st.h = 0; if (app.feedOpen) app.foldFeed(); }
+      }
+      put(); keep(); if (f.how !== 'move' && Math.abs(box.offsetWidth - f.w) > 4) Fb.redraw(app);
     };
-    for (const el of [head, grip]) {
-      el.addEventListener('pointerdown', e => { if (el === grip || low()) down(e); }); el.addEventListener('pointermove', move); el.addEventListener('pointerup', drop); el.addEventListener('pointercancel', drop);
-    }
-    head.addEventListener('click', e => { if (moved) { moved = false; e.preventDefault(); e.stopImmediatePropagation(); } }, true);
+    const on = (el, how) => { el.addEventListener('pointerdown', e => down(e, how())); el.addEventListener('pointermove', move); el.addEventListener('pointerup', drop); el.addEventListener('pointercancel', drop); if (el !== head) el.addEventListener('mousedown', e => e.preventDefault()); };
+    on(head, () => low() ? 'h' : 'move'); on(grip, () => 'h'); for (const k in sides) on(sides[k], () => k);
+    head.addEventListener('click', e => { const twice = !moved && !low() && e.detail === 2; if (!moved && !twice) return; moved = false; e.preventDefault(); e.stopImmediatePropagation(); if (twice) { st = {}; if (!app.feedOpen) app.foldFeed(); put(); keep(); } }, true);
+    
     grip.addEventListener('click', () => { if (!moved && low()) app.foldFeed(); moved = false; });
+    Fb.room = on => { if (!!more === on) return; more = on ? low() ? { h: tall() + box.getBoundingClientRect().top - 74, w: 0 } : { h: Math.min(560, innerHeight - 190), w: 400 } : null; put(); };
   },
+  // two fingers on a touchpad over a panel enlarge the whole page and push the panels out of sight: only the map is zoomed so. Ctrl with the wheel, the zoom of the browser, stays; so does the way back from an enlarged page
+  steady() {
+    // a tab keeps such an enlargement even when it is loaded again; only another address clears it, and then the address is put right
+    const here = new URL(location.href), once = here.searchParams.has('fit');
+    if (once) { here.searchParams.delete('fit'); history.replaceState(history.state, '', here); }
+    else if (visualViewport?.scale > 1.01 && matchMedia('(pointer:fine)').matches) { here.searchParams.set('fit', '1'); location.replace(here); return; }
+    addEventListener('wheel', e => { if (e.ctrlKey && !e.defaultPrevented && e.deltaMode === 0 && Math.abs(e.deltaY) < 50 && !(visualViewport?.scale > 1 && e.deltaY > 0)) e.preventDefault(); }, { passive: false });
+    for (const k of ['gesturestart', 'gesturechange']) addEventListener(k, e => { if (!(visualViewport?.scale > 1)) e.preventDefault(); }, { passive: false });
+  },
+  room() {},
+  redraw(app) { const b = app.feedEl; if (b.querySelector('iframe')) { b.firstChild.fb = null; app.renderFeed(); } },
   // the photograph of the street while walking: it is dragged to any place, and folds to a small button; both are remembered
   photo(X, el, close, open) {
     let at = {}, from = null, moved = false; try { at = JSON.parse(localStorage.getItem('lb.photo')) ?? {}; } catch {}
@@ -108,10 +144,10 @@ export const Fb = {
     if (e.ctrlKey || e.metaKey || e.shiftKey) return;
     if (row.start && this.show) { e.preventDefault(); if (innerWidth <= 760 && ui.open === 'feed') ui.close(); return this.show(row.post ?? row); }
     e.preventDefault(); at = { url: row.href, post: true, text: row.text, name: row.sub, back: ui.feedPick }; ui.feedPick = 'facebook';
-    if (ui.open !== 'feed') ui.toggle('feed'); else ui.renderFeed();
+    ui.renderFeed();
   },
   about: (X, en) => [X('div', { class: 'dh' }, X('h2', {}, en ? 'Privacy' : 'Απόρρητο')), X('p', { class: 'credits' }, en ? 'Posts and pages of Facebook are loaded only if you agree. Facebook then receives your IP address and details of your browser and may use cookies, under its own ' : 'Αναρτήσεις και σελίδες του Facebook φορτώνουν μόνο αν συμφωνήσεις. Τότε το Facebook παίρνει τη διεύθυνση IP και στοιχεία του browser σου και μπορεί να χρησιμοποιήσει cookies, με τη δική του ', X('a', { href: 'https://www.facebook.com/privacy/policy/', target: '_blank', rel: 'noopener noreferrer' }, en ? 'privacy policy' : 'πολιτική απορρήτου'), en ? '. You can take it back under each post. Visits are counted with GoatCounter. Your settings stay in your browser.' : '. Το αλλάζεις κάτω από κάθε ανάρτηση. Οι επισκέψεις μετριούνται με το GoatCounter. Οι ρυθμίσεις σου μένουν στον browser σου.')],
-  left() { if (at?.post) at = null; },
+  left() { if (at?.post) at = null; this.room(false); },
   posts(now, again) {
     if (!posts) { posts = []; fetch('./city/posts.json', { cache: 'no-cache' }).then(r => r.json()).then(j => { posts = j.map(row).filter(Boolean); if (posts.length) again(); }).catch(e => console.warn('city/posts.json', e)); }
     return posts.filter(p => p.t <= now && (p.end ? now < p.end : now - p.t < 45 * 864e5));
@@ -147,9 +183,9 @@ export const Fb = {
   },
   render(ui, X, en) {
     const box = ui.feedEl, key = at && !yes ? 'ask ' + at.url : at?.post ? at.url : failed ? 'failed' : !pages ? 'wait' : at ? at.url : 'list';
-    if (box.firstChild?.fb === key) return;
+    Fb.room(!!at); if (box.firstChild?.fb === key) return;
     const put = (...rows) => { box.replaceChildren(...rows); box.firstChild.fb = key; box.scrollTop = 0; };
-    const go = p => { at = p; if (p && ui.open !== 'feed') ui.toggle('feed'); else ui.renderFeed(); };
+    const go = p => { at = p; ui.renderFeed(); };
     const stop = () => X('li', { class: 'quiet' }, X('button', { type: 'button', class: 'fbstop', onclick: () => { allow(false); ui.renderFeed(); } }, en ? 'Do not load Facebook content here' : 'Να μη φορτώνει εδώ περιεχόμενο του Facebook'));
     if (at && !yes) {
       const back = () => { if (at.post) ui.feedPick = at.back; at = null; ui.renderFeed(); };
