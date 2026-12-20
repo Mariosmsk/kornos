@@ -335,7 +335,7 @@ var works = defineAdapter({
     const now = Date.now(), seen = /* @__PURE__ */ new Map();
     for (const b of blocks(await ctx.text(NAP + "SituationPublication", { timeoutMs: 4e4 }), "situationRecord")) {
       const p = at2(b.x), text = one(b.x, "description"), start = localTime(one(b.x, "overallStartTime") ?? ""), end = localTime(one(b.x, "overallEndTime") ?? "");
-      if (!text || !inBounds(p.lat, p.lon, 0.03) || end && end < now) continue;
+      if (!text || !(km([[CITY.center.lat, CITY.center.lon], [p.lat, p.lon]]) <= 8) || end && end < now) continue; // the motorway by Kornos
       const lane = /lane/i.test(one(b.x, "subtype") ?? ""), k = `${p.lat},${p.lon}`, had = seen.get(k);
       if (had) {
         if (lane) had.props.lane = "\u039A\u03BB\u03B5\u03B9\u03C3\u03C4\u03AE \u03BB\u03C9\u03C1\u03AF\u03B4\u03B1";
@@ -355,7 +355,7 @@ var waze = defineAdapter({
     const now = Date.now(), out = [];
     for (const m of (await ctx.text(FIX + "waze_alerts/", { timeoutMs: 4e4 })).matchAll(/<(?:\w+:)?trafficElement>([\s\S]*?)<\/(?:\w+:)?trafficElement>/g)) {
       const x = m[1], p = at2(x);
-      if (!inBounds(p.lat, p.lon)) continue;
+      if (!inBounds(p.lat, p.lon) || km([[CITY.center.lat, CITY.center.lon], [p.lat, p.lon]]) > 4) continue; // Kornos and what is right around it
       const f = Object.fromEntries([...x.matchAll(/commentType>([^<]+)<\/[^>]+>\s*<[^>]*value>([^<]*)</g)].map((q) => [q[1], q[2]]));
       const k = KIND[f.subtype] ?? KIND[f.type], t = localTime((f.report_time ?? "").replace(" ", "T"));
       if (!k || !t || now - t > k[1] * 36e5) continue;
@@ -955,20 +955,28 @@ var dimos_default = defineAdapter({
     })));
   }
 });
-// the posts of the Facebook page of Kornos, through a service that makes a feed of them; its address is the setting FACEBOOK_RSS on Vercel
-var FACEBOOK = globalThis.process?.env?.FACEBOOK_RSS?.trim();
+// the posts of the Facebook pages of Kornos, through a service that makes a feed of each; the setting FACEBOOK_RSS on Vercel has their addresses, with a space or a comma between them
+var FACEBOOK = (globalThis.process?.env?.FACEBOOK_RSS ?? "").split(/[\s,]+/).filter((u) => /^https?:\/\//.test(u));
+function facebookPosts(xml, now) {
+  if (!/<(rss|feed)\b/.test(xml)) throw new Error("not a feed");
+  const head = xml.split(/<item\b/)[0], page = unxml(/<title[^>]*>([\s\S]*?)<\/title>/.exec(head)?.[1]).replace(/\s*[-|–·]\s*Facebook.*$/i, "").trim(), out = [];
+  for (const [, it] of xml.matchAll(/<item\b[^>]*>([\s\S]*?)<\/item>/g)) {
+    const tag = (k) => new RegExp(`<${k}[^>]*>([\\s\\S]*?)</${k}>`).exec(it)?.[1] ?? "", t = Date.parse(tag("pubDate")), url = plain(tag("link").replace(/<!\[CDATA\[|\]\]>/g, ""), 4000), title = unxml(tag("title")) || unxml(tag("description"));
+    if (!title || !/^https:\/\//.test(url) || !(now - t < 45 * 864e5) || t > now + 36e5) continue;
+    out.push({ id: `kornos-facebook:${url}`, kind: "news", source: "kornos-facebook", basis: "observed", title: title.length > 160 ? title.slice(0, 159).trimEnd() + "…" : title, ...page ? { place: page } : {}, t, severity: 1, url, expires: now + 2 * 36e5, props: { league: "Ανάρτηση" } });
+  }
+  return out.sort((a, b) => b.t - a.t).slice(0, 8);
+}
 var facebook_default = defineAdapter({
   id: "kornos-facebook",
   intervalMs: 30 * 6e4,
   async poll(ctx) {
-    const xml = await ctx.text(FACEBOOK, { timeoutMs: 6e3 }), now = Date.now(), ev = [];
-    if (!/<(rss|feed)\b/.test(xml)) throw new Error("not a feed");
-    for (const [, it] of xml.matchAll(/<item>([\s\S]*?)<\/item>/g)) {
-      const tag = (k) => new RegExp(`<${k}[^>]*>([\\s\\S]*?)</${k}>`).exec(it)?.[1] ?? "", t = Date.parse(tag("pubDate")), url = plain(tag("link"), 4000), title = unxml(tag("title")) || unxml(tag("description"));
-      if (!title || !/^https:\/\//.test(url) || !(now - t < 45 * 864e5) || t > now + 36e5) continue;
-      ev.push({ id: `kornos-facebook:${t}`, kind: "news", source: "kornos-facebook", basis: "observed", title: title.length > 160 ? title.slice(0, 159).trimEnd() + "…" : title, t, severity: 1, url, expires: now + 2 * 36e5, props: { league: "Ανάρτηση" } });
-    }
-    ctx.setEvents(ev.sort((a, b) => b.t - a.t).slice(0, 8));
+    const now = Date.now(), got = await Promise.allSettled(FACEBOOK.map(async (u) => facebookPosts(await ctx.text(u, { timeoutMs: 8e3 }), now)));
+    got.forEach((g, i) => { if (g.status === "rejected") console.warn(`Facebook feed ${i + 1} of ${got.length} could not be read: ${g.reason?.message}`); });
+    const ok = got.filter((g) => g.status === "fulfilled");
+    if (!ok.length) throw new Error("no Facebook feed");
+    const ev = new Map(ok.flatMap((g) => g.value).map((e) => [e.url, e]));
+    ctx.setEvents([...ev.values()].sort((a, b) => b.t - a.t).slice(0, 24));
   }
 });
 // the matches of the rural league of Nicosia that are played at the stadium of Kornos
@@ -998,7 +1006,7 @@ var epopl_default = defineAdapter({
 });
 
 // tools/kornos-live.mjs
-var feeds = [cyprus_buses_default, aircraft_default, ...cynap_default.filter((a) => ["cynap-speeds", "cynap-events"].includes(a.id)), local_default.find((a) => a.id === "dom-stations"), firms_default, lightning_default, news_default, epopl_default, dimos_default, ...FACEBOOK ? [facebook_default] : []];
+var feeds = [cyprus_buses_default, aircraft_default, ...cynap_default.filter((a) => ["cynap-speeds", "cynap-events"].includes(a.id)), local_default.find((a) => a.id === "dom-stations"), firms_default, lightning_default, news_default, epopl_default, dimos_default, ...FACEBOOK.length ? [facebook_default] : []];
 var references = /* @__PURE__ */ new Map();
 var cache = /* @__PURE__ */ new Map();
 var pending = /* @__PURE__ */ new Map();

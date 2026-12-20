@@ -1,6 +1,7 @@
 // What answers to the pointer: the building under it, the people of the village, and the match on the pitch. The engine is handed in by the main bundle.
 const ACC = [.93, .42, .18], rnd = Math.random, clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 // the pitch of Kornos: its middle, the way along it and the way across, in metres of the map
+const hourAt = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Nicosia', hourCycle: 'h23', hour: '2-digit' });
 const PITCH = { x: 1029.1, z: 584, ax: .115, az: .993, wx: .993, wz: -.115, half: 50, wide: 31.5 };
 const FORM = [[-47, 0], [-32, -20], [-35, -7], [-35, 7], [-32, 20], [-14, -22], [-17, -7], [-17, 7], [-14, 22], [3, -8], [3, 8]];
 const SAY = [['Γεια σου! Κατέβα μια βόλτα!', 'Hello! Come down for a walk!'], ['Καλώς ήρθες στον Κόρνο!', 'Welcome to Kornos!'], ['Ε, εσύ εκεί πάνω!', 'Hey, you up there!'], ['Έλα για καφέ στην πλατεία!', 'Come for a coffee in the square!'], ['Πάω μια βόλτα στο χωριό.', 'I am off for a stroll.']];
@@ -13,7 +14,9 @@ const spot = (s, b) => [STAND.x + s * STAND.sx - b * STAND.sz, STAND.z + s * STA
 // the two shelters of the substitutes, across from the stand: Kornos in the blue one, the visitors in the grey one; a runs along the line, b away from the pitch
 const HUTS = [{ u: -12, half: 3.5, c: [.06, .2, .42, 0] }, { u: 12, half: 3.5, c: [.36, .39, .38, 0] }];
 const hut = (H, a, b) => [PITCH.x + (H.u + a) * PITCH.ax + (34.8 + b) * PITCH.wx, PITCH.z + (H.u + a) * PITCH.az + (34.8 + b) * PITCH.wz];
-const WALLS = [WALL, [[974.4, 536.5], [978.6, 572.3], [981, 603]], [[981.2, 604.8], [983.6, 625.5]], [[984, 629], [985.2, 638.7], [967.5, 640.7]], [[966.4, 609], [981.1, 605.6]], [spot(0, 0), spot(31, 0), spot(31, 3.5), spot(0, 3.5), spot(0, 0)], ...HUTS.map(H => [hut(H, -H.half, 0), hut(H, -H.half, 1.6), hut(H, H.half, 1.6), hut(H, H.half, 0)])];
+// a small house with a red roof, south of the changing rooms (from the air): u runs south along its side to the pitch, v west
+const HOUSE = { x: 995.45, z: 649.45, ux: .03, uz: .9995, len: 6.6, deep: 5.4 }, house = (u, v) => [HOUSE.x + u * HOUSE.ux - v * HOUSE.uz, HOUSE.z + u * HOUSE.uz + v * HOUSE.ux];
+const WALLS = [[...WALL.slice(0, 10), [973.49, 662]], [[974.4, 536.5], [978.6, 572.3], [981, 603]], [[981.2, 604.8], [983.6, 625.5]], [[984, 629], [985.2, 638.7], [967.5, 640.7]], [[966.4, 609], [981.1, 605.6]], [spot(0, 0), spot(31, 0), spot(31, 3.5), spot(0, 3.5), spot(0, 0)], ...HUTS.map(H => [hut(H, -H.half, 0), hut(H, -H.half, 1.6), hut(H, H.half, 1.6), hut(H, H.half, 0)]), [[971.29, 662.16], ...WALL.slice(10)], [house(0, 0), house(HOUSE.len, 0), house(HOUSE.len, HOUSE.deep), house(0, HOUSE.deep), house(0, 0)]]; // with the second gate, behind the changing rooms
 const walled = (x, z) => {
   if (x < 911 || x > 1088 || z < 501 || z > 667) return false;
   for (const W of WALLS) for (let i = 1; i < W.length; i++) { const [a, b] = W[i - 1], du = W[i][0] - a, dv = W[i][1] - b, t = clamp(((x - a) * du + (z - b) * dv) / (du * du + dv * dv), 0, 1); if (Math.hypot(a + du * t - x, b + dv * t - z) < .25) return true; }
@@ -142,6 +145,8 @@ export class Life {
     const t = this.live.now(); this.match = null;
     if (this.clock.isLive) for (const e of this.live.events.values()) if (e.source === 'epopl' && e.kind === 'sports' && t >= e.start - 6e5 && t <= e.end) this.match = e;
     if (this.match && this.on) this.leave();
+    // the floodlights, when it is dark: from 17:00 to 20:00 of the hour on the map, and while there is a match
+    { const h = +hourAt.format(this.clock.lightTime()); this.lit = h >= 17 && h < 20 || !!this.match || !!this.friendly; }
     const f = this.en.rig.pose, w = this.en.rig.walk, at = w ?? f, near = Math.hypot(at.x - PITCH.x, at.z - PITCH.z) < (w ? 90 : 260) && (w || f.dist < 900) && this.people.now().on;
     if (near || Math.hypot(at.x - PITCH.x, at.z - PITCH.z) < 3500) this.boards();
     this.bar.hidden = !near || !!w?.car; this.chip.disabled = !!this.match; this.joinB.hidden = !!this.match;
@@ -220,7 +225,9 @@ export class Life {
   }
   step(dt) {
     const g = this.game, b = g.ball, m = g.men; g.now += dt; g.joy = Math.max(0, g.joy - dt); g.call = Math.max(0, g.call - dt); g.safe -= dt;
-    const mine = (i, p) => { if (i !== g.me) return false; const w = this.want, n = Math.hypot(w[0], w[1]), top = (w[2] ? 8.2 : 5.8) * (g.by === i ? .92 : 1); this.push(p, n ? w[0] / n * top : 0, n ? w[1] / n * top : 0, dt); p.u = clamp(p.u, -53, 53); p.v = clamp(p.v, -33.2, 33.2); return true; };
+    const had = g.by === g.me;
+    const mine = (i, p) => { if (i !== g.me) return false; const w = this.want, n = Math.hypot(w[0], w[1]), top = g.now < p.slow ? 2.4 : (w[2] ? 8.2 : 5.8) * (g.by === i ? .92 : 1);
+      if (g.now - p.lunge < .4 && g.by !== i && !p.tried) { const du = b.u - p.u, dv = b.v - p.v, d = Math.hypot(du, dv) || 1; this.push(p, du / d * 9.4, dv / d * 9.4, dt); return true; } this.push(p, n ? w[0] / n * top : 0, n ? w[1] / n * top : 0, dt); p.u = clamp(p.u, -53, 53); p.v = clamp(p.v, -33.2, 33.2); return true; };
     if (!this.match) {
       if (g.run) { g.clock = Math.min(g.clock + dt * FAST, HALF * g.half); if (g.clock >= HALF * g.half && g.wait <= 4.2) this.pause(); }
       if (this.on) { this.tick(); if (g.run && g.now - (g.saved ?? 0) > 2) { g.saved = g.now; this.keep(); } }
@@ -230,7 +237,7 @@ export class Life {
       }
     }
     if (g.wait > 0) { // after a goal, and before the start: joy, then everybody to the middle, and nobody starts before all are there
-      g.wait -= dt;
+      g.wait -= dt; g.act = null;
       const s = m[g.scorer], joy = s && g.wait > 4.2;
       if (!joy) { b.u = b.v = b.h = 0; b.vu = b.vv = b.vh = 0; if (s && !g.back) { g.back = true; if (this.on) this.say(this.t('Όλοι στο κέντρο!', 'Everybody to the middle!')); } }
       let late = 0;
@@ -247,7 +254,7 @@ export class Life {
       const i = g.by, p = m[i], way = p.side ? -1 : 1, r = .5 + .3 * Math.abs(Math.sin(p.ph)) * Math.min(1, p.sp / 4), q = 1 - Math.exp(-dt * 16);
       b.u += (p.u + p.fu * r - b.u) * q; b.v += (p.v + p.fv * r - b.v) * q; b.h = 0; g.keep -= dt;
       const foe = g.safe > 0 || !p.k ? -1 : m.findIndex(o => o.side !== p.side && o.k && Math.hypot(o.u - b.u, o.v - b.v) < 1.2);
-      if (foe >= 0 && rnd() < dt * (foe === g.me ? 4 : i === g.me ? .7 : 1)) this.take(foe);
+      if (foe >= 0 && rnd() < dt * (foe === g.me ? 1.5 : i === g.me ? .7 : 1)) this.take(foe);
       else if (i === g.me) {
         if (g.act === 'pass') this.passTo(i);
         else if (g.act === 'shot') { // where one looks, helped a little towards the goal
@@ -276,6 +283,7 @@ export class Life {
       else if (Math.abs(b.u) > PITCH.half + .6) { const k = b.u > 0 ? 11 : 0; if (Math.abs(b.v) < 12) g.miss = 1; b.u = m[k].u; b.v = m[k].v; this.take(k); }
       else if (Math.abs(b.v) > PITCH.wide + .2) { b.v = Math.sign(b.v) * (PITCH.wide - .2); b.h = b.vu = b.vv = b.vh = 0; g.only = 1 - (m[g.last]?.side ?? 0); g.to = null; }
     }
+    this.tackle(had);
     if (g.act === 'pass' && g.by !== g.me) g.call = 2.5;
     g.act = null;
     if (g.wait > 0) return;
@@ -295,6 +303,18 @@ export class Life {
       this.go(p, clamp(p.hu + b.u * .55 + way * lead + Math.sin(g.now * .4 + i * 2) * 2, -45, 45), clamp(p.hv * .85 + b.v * .3 + Math.cos(g.now * .33 + i) * 2, -30, 30), 6.2, dt);
     });
     this.go(g.ref, clamp(b.u - 7, -44, 44), clamp(b.v + 7, -28, 28), 5.6, dt);
+  }
+  // to take the ball from the feet of another: a lunge at it, that succeeds more often from the front than from behind; who misses loses a moment
+  tackle(had) {
+    const g = this.game, b = g.ball, p = g.men[g.me]; if (!p) return;
+    const q = g.men[g.by], foe = q && q.side !== p.side && q.k ? q : null;
+    if (g.act === 'shot' && !had && (foe || !q) && !(g.now - p.lunge < 1) && !(g.now < p.slow)) { p.lunge = g.now; p.tried = false; }
+    if (p.tried !== false || !foe) return;
+    if (g.now - p.lunge >= .4) { p.tried = true; p.slow = g.now + .35; return; }
+    if (Math.hypot(b.u - p.u, b.v - p.v) > 1.7) return;
+    const du = p.u - foe.u, dv = p.v - foe.v, back = (du * foe.fu + dv * foe.fv) / (Math.hypot(du, dv) || 1) < -.3;
+    p.tried = true; p.kick = g.now; this.sound.blip(150, 60, .09, .3 * this.loud(), 0, 'sine');
+    if (rnd() < (back ? .5 : .8)) { this.take(g.me); g.safe = 1.1; } else p.slow = g.now + .6;
   }
   // the sounds of a match: the stand that talks, sings, sighs and shouts for a goal, the whistle, and the ball
   shout(name) {
@@ -500,6 +520,9 @@ export class Life {
         for (const [q, c] of [[.6, ORANGE], [2.6, WHITE], [4.4, ORANGE]]) { const a = u + .85 * Math.cos(q), b = v + .85 * Math.sin(q); box(a - .21, a + .21, b - .21, b + .21, .41, .45, c); for (const i of [-.18, .18]) for (const j of [-.18, .18]) box(a + i - .02, a + i + .02, b + j - .02, b + j + .02, -.03, .41, c); box(a + .17, a + .21, b - .21, b + .21, .45, .85, c); }
       }
     }
+    { const [X, Z] = house(HOUSE.len, 0), { box, sheet } = frame(HOUSE.x, HOUSE.z, X, Z, ...house(HOUSE.len / 2, HOUSE.deep / 2)), RED = [.5, .17, .1, 0], L = HOUSE.len, D = HOUSE.deep;
+      box(0, L, 0, D, -1.2, 2.5, WHITE); sheet(-.3, 2.78, D + .3, 2.56, -.3, L + .3, .12, RED);
+      box(.7, 1.65, -.04, .02, 0, 2.05, BLUE); box(L - 2.1, L - .7, -.04, .02, 1, 1.9, DARK); box(L - 2.2, L - .6, -.08, .02, .94, 1, WHITE); }
     { const { box, sheet } = frame(975, 609.25, 975.75, 635, 972, 622);
       box(0, 25.8, 0, 6.6, -1.5, 2.7, WHITE); box(-.35, 26.15, -.35, 6.95, 2.7, 2.88, IRON);
       for (const u of [3, 9.5, 16, 22.5]) { box(u - .5, u + .5, -.04, .02, 0, 2.1, BLUE); box(u + 2, u + 3.2, -.04, .02, 1.5, 2.1, DARK); }
@@ -530,16 +553,17 @@ export class Life {
   // ---- to play with them
   controls() {
     const { X } = this, rig = this.en.rig, act = k => e => { e?.preventDefault?.(); if (this.game) this.game.act = k; };
-    this.score = X('b', {}, ''); this.time = X('time', {}, '00:00'); this.want = [0, 0, false]; this.stick = [0, 0];
-    this.hud = X('div', { class: 'walkbar playbar', hidden: true }, X('div', { class: 'score' }, X('img', { src: './city/kornosfc.png', alt: '' }), this.score, this.time),
-      X('p', { class: 'keys' }, this.t('Βελάκια ή WASD για τρέξιμο, Shift για σπριντ, κενό για πάσα (ή για να ζητήσεις μπάλα), F για σουτ, Q και E για να κοιτάξεις γύρω.', 'Arrows or WASD to run, Shift to sprint, Space to pass (or to call for the ball), F to shoot, Q and E to look around.')),
+    this.score = X('b', {}, ''); this.time = X('time', {}, '00:00'); this.more = X('button', { type: 'button', class: 'more', 'aria-expanded': 'false', 'aria-label': this.t('Επιλογές αγώνα', 'Match options'), onclick: () => this.menu(!this.hud.classList.contains('open')) }, '⋯'); this.want = [0, 0, false]; this.stick = [0, 0];
+    this.hud = X('div', { class: 'walkbar playbar', hidden: true }, X('div', { class: 'score' }, X('img', { src: './city/kornosfc.png', alt: '' }), X('span', {}, this.t('Κόρνος', 'Kornos')), this.score, X('span', { class: 'away' }, this.t('Φιλοξενούμενοι', 'Visitors')), this.time, this.more),
+      X('p', { class: 'keys' }, this.t('Βελάκια ή WASD για τρέξιμο, Shift για σπριντ, κενό για πάσα (ή για να ζητήσεις μπάλα), F για σουτ ή για να κλέψεις την μπάλα, Q και E για να κοιτάξεις γύρω.', 'Arrows or WASD to run, Shift to sprint, Space to pass (or to call for the ball), F to shoot or to steal the ball, Q and E to look around.')),
       X('p', { class: 'see' }, X('button', { type: 'button', onclick: () => this.fresh() }, this.t('Νέο παιχνίδι', 'New match')), X('button', { type: 'button', onclick: () => this.leave() }, this.t('Βγες από το παιχνίδι', 'Leave the match')), X('button', { type: 'button', onclick: () => this.end() }, this.t('Τέλος φιλικού', 'End the friendly'))));
     const knob = X('i', {}), base = X('div', { class: 'stick' }, knob), drag = e => { const r = base.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * 2 - 1, y = (e.clientY - r.top) / r.height * 2 - 1, n = Math.max(1, Math.hypot(x, y)); this.stick = [x / n, -y / n]; knob.style.transform = `translate(${x / n * 36}px,${y / n * 36}px)`; }, drop = () => { this.stick = [0, 0]; knob.style.transform = ''; };
     base.addEventListener('pointerdown', e => { base.setPointerCapture(e.pointerId); drag(e); }); base.addEventListener('pointermove', e => { if (base.hasPointerCapture(e.pointerId)) drag(e); });
     for (const k of ['pointerup', 'pointercancel', 'lostpointercapture']) base.addEventListener(k, drop);
-    this.pads = X('div', { class: 'playpads', hidden: true }, base, X('div', {}, X('button', { type: 'button', class: 'pad', onpointerdown: act('pass') }, this.t('Πάσα', 'Pass')), X('button', { type: 'button', class: 'pad', onpointerdown: act('shot') }, this.t('Σουτ', 'Shoot'))));
+    this.pads = X('div', { class: 'playpads', hidden: true }, base, X('div', {}, X('button', { type: 'button', class: 'pad', onpointerdown: act('pass') }, this.t('Πάσα', 'Pass')), this.shotB = X('button', { type: 'button', class: 'pad', onpointerdown: act('shot') }, this.t('Σουτ', 'Shoot'))));
     this.mark = X('div', { class: 'ballmark', hidden: true }, X('i', {}), X('b', {}));
     document.getElementById('ui').append(this.hud, this.pads, this.mark);
+    addEventListener('pointerdown', e => { if (!this.hud.contains(e.target)) this.menu(false); }, true);
     addEventListener('keydown', e => {
       if (!this.on || e.target.closest?.('input,textarea') || e.metaKey || e.ctrlKey || e.altKey) return;
       const k = e.key.toLowerCase();
@@ -557,9 +581,12 @@ export class Life {
   keep() { const g = this.game; if (g && !g.over && (g.clock > 0 || g.score[0] + g.score[1])) try { localStorage.setItem('kornos.match', JSON.stringify({ score: g.score, clock: Math.floor(g.clock), half: g.half, at: Date.now() })); } catch {} }
   kept() { try { const k = JSON.parse(localStorage.getItem('kornos.match')), c = k?.clock ?? 0; return k && Date.now() - k.at < 6 * 36e5 && k.score?.length === 2 && k.score.every(Number.isInteger) && c >= 0 && c < HALF * 2 && (k.score[0] + k.score[1] > 0 || c > 60) ? { score: k.score, clock: c, half: k.half === 2 ? 2 : 1 } : null; } catch { return null; } }
   forget() { try { localStorage.removeItem('kornos.match'); } catch {} }
-  fresh() { this.forget(); document.activeElement?.blur?.(); this.kickoff(); this.tell(); this.tick(); }
-  tick() { const g = this.game, text = g.over ? this.t('Τέλος', 'Full time') : !g.run && g.half === 2 && g.clock === HALF ? this.t('Ημίχρονο', 'Half-time') : mmss(g.clock); if (this.time.textContent !== text) this.time.textContent = text; }
-  tell() { const s = this.game?.score ?? [0, 0]; this.score.textContent = this.t(`Κόρνος ${s[0]} – ${s[1]} Φιλοξενούμενοι`, `Kornos ${s[0]} – ${s[1]} Visitors`); }
+  fresh() { this.menu(false); this.forget(); document.activeElement?.blur?.(); this.kickoff(); this.tell(); this.tick(); }
+  tick() { const g = this.game, text = g.over ? this.t('Τέλος', 'Full time') : !g.run && g.half === 2 && g.clock === HALF ? this.t('Ημίχρονο', 'Half-time') : mmss(g.clock); if (this.time.textContent !== text) this.time.textContent = text;
+    if (g.by != null) { const foe = g.men[g.by].side === 1, b = foe ? this.t('Κλέψιμο', 'Steal') : this.t('Σουτ', 'Shoot'); if (this.shotB.textContent !== b) { this.shotB.textContent = b; this.shotB.classList.toggle('steal', foe); } } }
+  tell() { const s = this.game?.score ?? [0, 0]; this.score.textContent = `${s[0]} – ${s[1]}`; }
+  // on a phone what one can do with the match is behind the three dots
+  menu(on) { this.hud.classList.toggle('open', on); this.more.setAttribute('aria-expanded', String(on)); }
   // from a button or from the link …/#match
   open() {
     const d = this.drive?.(); if (d?.on) d.stop();
@@ -587,7 +614,7 @@ export class Life {
   end() { this.leave(); this.forget(); this.friendly = false; this.game = null; this.look(); this.say(this.t('Τέλος φιλικού', 'The friendly is over')); }
   ended() {
     if (!this.on) return;
-    this.keep(); this.on = false; if (this.en.rig.walk?.car === this) this.en.rig.walk.car = null;
+    this.keep(); this.menu(false); this.on = false; if (this.en.rig.walk?.car === this) this.en.rig.walk.car = null;
     this.hud.hidden = this.pads.hidden = this.mark.hidden = true; this.want = [0, 0, false]; document.body.classList.remove('playing'); this.look();
   }
   zoom(dy) { this.far = clamp(this.far * Math.exp(clamp(dy, -200, 200) * .0012), 5, 24); }
@@ -613,7 +640,7 @@ export class Life {
   }
 
   frame() {
-    { const on = this.U.uLamps.value > .02 && this.en.city.height(PITCH.x, PITCH.z); if (on && !this.glow) this.lamps(); this.U.uFlood.value = on ? this.U.uLamps.value * 1.1 : 0; if (this.glow) this.glow.visible = !!on; }
+    { const on = this.lit && this.U.uLamps.value > .02 && this.en.city.height(PITCH.x, PITCH.z); if (on && !this.glow) this.lamps(); this.U.uFlood.value = on ? this.U.uLamps.value * 1.1 : 0; if (this.glow) this.glow.visible = !!on; }
     if (this.lines) { const d = this.en.rig.cam.position.distanceTo(this.mid ??= this.en.rig.cam.position.clone().set(PITCH.x, this.en.city.height(PITCH.x, PITCH.z), PITCH.z)), o = clamp((d - 500) / 500, 0, 1) * clamp((7000 - d) / 2000, 0, 1) * (1 - .7 * this.U.uNight.value); for (const l of this.lines) { l.visible = o > .01 && !this.en.rig.walk; l.material.opacity = o * .9; } }
     const n = performance.now(), sel = this.app.sel, pick = sel?.t === 'building' && sel.id ? sel : null;
     this.show(this.hold.pick, pick); this.show(this.hold.hover, this.hot && this.hot.id !== pick?.id ? this.hot : null);
