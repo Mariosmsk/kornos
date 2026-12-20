@@ -24,6 +24,17 @@ function row(p) {
 }
 const one = (url, w, en) => `https://www.facebook.com/plugins/post.php?${new URLSearchParams({ href: url, show_text: 'true', width: w, locale: en ? 'en_GB' : 'el_GR' })}`;
 export const Fb = {
+  // the bar of the walk and of the car: one line; what the keys do opens by itself the first time, and later from the "?"
+  bar(X, el, key, name) {
+    const see = el.querySelector('.see'), set = on => { el.classList.toggle('help', on); ask.setAttribute('aria-expanded', String(on)); clearTimeout(el.helping); };
+    const ask = X('button', { type: 'button', class: 'keyhelp', 'aria-label': name, title: name, 'aria-expanded': 'false', onclick: () => { set(!el.classList.contains('help')); ask.blur(); } }, '?');
+    see.append(ask); el.classList.add('slim');
+    new MutationObserver(() => {
+      if (el.hidden) return set(false);
+      let seen = matchMedia('(pointer:coarse)').matches; try { seen ||= !!localStorage.getItem(key); if (!seen) localStorage.setItem(key, '1'); } catch {}
+      if (!seen) { set(true); el.helping = setTimeout(() => set(false), 12e3); }
+    }).observe(el, { attributeFilter: ['hidden'] });
+  },
   // a post of the list opens here, alone; a press with Ctrl or the middle button still goes to Facebook
   is: url => /^https:\/\/([\w-]+\.)*(facebook\.com|fb\.watch)\/(?!groups\/)/.test(url ?? ''), // what is in a group cannot be shown here
   open(ui, row, e) {

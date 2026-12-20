@@ -40,6 +40,7 @@ export class Drive {
       X('div', {}, pad('arrowdown', '▼', 'Brake and reverse'), pad('arrowup', '▲', 'Accelerate')));
     document.getElementById('ui').append(this.el, this.pads);
     rig.blocked = (x, z) => this.wall(x, z);
+    addEventListener('pointerdown', e => { if (!this.el.contains(e.target)) this.unfold(false); }, true);
     const ended = rig.onWalkEnd;
     rig.onWalkEnd = () => { ended?.(); this.ended(); };
     addEventListener('keydown', e => this.key(e), true);

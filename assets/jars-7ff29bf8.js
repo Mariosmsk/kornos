@@ -43,6 +43,9 @@ export class Jars {
     this.card.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Escape') this.shut(); });
     document.getElementById('ui').prepend(this.marks); document.getElementById('ui').append(this.hud, this.card);
     this.en.onFrame.push(dt => this.frame(dt));
+    // Escape: first the card, then out of the game and up in the air, with the jars kept
+    this.walk.esc = () => { if (!this.card.hidden) { this.shut(); return true; } if (this.on) this.quit(); };
+    addEventListener('keydown', e => { if (e.key === 'Escape' && this.on && !this.en.rig.walk) { e.stopImmediatePropagation(); this.walk.esc(); } }, true);
   }
 
   t(s, ...v) { let r = this.Y(s); for (const x of v) r = r.replace('{}', x); return r; }
@@ -66,11 +69,11 @@ export class Jars {
     if (this.done) return this.certificate();
     const ways = (foot, car) => [X('button', { class: 'pri', onclick: foot }, 'On foot'), X('button', { class: 'pri', onclick: car }, 'By car')];
     this.show(X('span', { class: 'kzjar big' }), X('h2', {}, 'Kouza Hunt'),
-      X('p', {}, this.t('{} little clay jars are hidden in the village. Can you find them all?', TOTAL)),
-      X('p', {}, 'For each one you get a clue: the place it is near, and the street.'),
-      X('p', { class: 'dim' }, 'If you cannot find it, press Help and an arrow shows the way. Your certificate will say how many times you needed help.'),
+      X('p', { class: 'lead' }, this.t('{} clay jars, hidden in the village', TOTAL)),
+      some ? null : X('ol', { class: 'steps' }, X('li', {}, 'Read the clue: a place nearby and the street.'), X('li', {}, 'Go there and find the jar.'), X('li', {}, 'Stuck? Help shows an arrow. Your certificate counts it.')),
+      some ? X('div', { class: 'kzbar' }, X('i', { style: `width:${this.found / TOTAL * 100}%` })) : null,
       some ? X('p', { class: 'kzat' }, this.t('You have found {} of {} jars.', this.found, TOTAL)) : null,
-      X('h3', {}, some ? 'Continue' : 'Start the game'),
+      X('h3', {}, some ? 'Continue' : 'How will you go?'),
       X('div', { class: 'acts2' }, ways(() => this.play('foot'), () => this.play('car'))),
       some ? X('div', { class: 'links' }, this.found ? X('button', { onclick: () => this.certificate() }, 'Certificate') : null, X('button', { onclick: () => this.again() }, 'New game')) : null);
   }
@@ -111,6 +114,7 @@ export class Jars {
     else if (!en.rig.walk) { const at = drive.lane(this.home.x, this.home.z, this.home.az); en.rig.goal.dist > 900 && at ? walk.start(at.x, at.z, at.az) : walk.start(); }
   }
   leave() { this.keep(); this.on = this.drive.free = false; this.hud.hidden = true; document.body.classList.remove('kzplay', 'kznew'); this.drive.unfold(false); for (const j of this.pool) j.visible = false; if (this.pin) this.pin.style.display = 'none'; }
+  quit() { this.leave(); this.say(this.Y('You left the game. Your jars are kept.')); }
   finish() { this.leave(); this.found ? this.certificate() : this.menu(); }
   // one jar is looked for at a time: the closest, until it is found or another one is asked for
   aim(left) {
