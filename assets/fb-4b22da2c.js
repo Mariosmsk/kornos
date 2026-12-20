@@ -24,6 +24,60 @@ function row(p) {
 }
 const one = (url, w, en) => `https://www.facebook.com/plugins/post.php?${new URLSearchParams({ href: url, show_text: 'true', width: w, locale: en ? 'en_GB' : 'el_GR' })}`;
 export const Fb = {
+  // the news panel is pulled taller or shorter: up from its head on a phone, where it stands at the bottom, down from its lower edge on a wide screen
+  pull(X, app) {
+    const box = app.root.querySelector('.feedbox'), head = box.querySelector('.feedhead'), grip = X('div', { class: 'grip', 'aria-hidden': 'true' }); box.append(grip);
+    const low = () => innerWidth <= 760, size = h => { box.classList.toggle('sized', h > 0); if (h > 0) box.style.setProperty('--fh', Math.round(h) + 'px'); };
+    const keep = h => { try { h > 0 ? localStorage.setItem('lb.feedh', Math.round(h)) : localStorage.removeItem('lb.feedh'); } catch {} };
+    try { size(+localStorage.getItem('lb.feedh') || 0); } catch {}
+    const tall = () => app.feedOpen && app.feedEl.isConnected ? app.feedEl.offsetHeight : 0;
+    const cap = () => { const r = box.getBoundingClientRect(), s = app.root.querySelector('.steer')?.getBoundingClientRect(); return tall() + (low() ? r.top - 74 : (s?.height ? s.top : innerHeight) - 12 - r.bottom); };
+    let from = null, moved = false, h = 0, top = 0;
+    const down = e => { moved = false; if (e.button || app.open === 'feed') return; from = { id: e.pointerId, y: e.clientY, t: e.timeStamp, h: tall(), ly: e.clientY, lt: e.timeStamp, v: 0 }; };
+    const move = e => {
+      if (!from || e.pointerId !== from.id) return;
+      const way = low() ? 1 : -1, d = (from.y - e.clientY) * way; if (!moved && Math.abs(d) < 7) return;
+      if (!moved) { if (!app.feedOpen) { if (d < 0) return; app.foldFeed(); } moved = true; e.currentTarget.setPointerCapture(e.pointerId); box.classList.add('held'); top = cap(); }
+      const dt = e.timeStamp - from.lt; if (dt > 0) { from.v = .5 * from.v + .5 * (from.ly - e.clientY) * way / dt; from.ly = e.clientY; from.lt = e.timeStamp; }
+      h = Math.max(1, Math.min(top, from.h + d)); size(h);
+    };
+    const drop = e => {
+      if (!from) return; const v = e.timeStamp - from.lt > 90 ? 0 : from.v, was = from.h; from = null; box.classList.remove('held'); if (!moved) return;
+      if (v > .7 || h > top * .9) h = top; // a quick pull opens all of it, a quick push goes back one step
+      else if (v < -.7) h = was > innerHeight * .4 ? innerHeight * .24 : 0;
+      if (h < 70) { h = 0; if (app.feedOpen) app.foldFeed(); }
+      size(h); keep(h);
+    };
+    for (const el of [head, grip]) {
+      el.addEventListener('pointerdown', e => { if (el === grip || low()) down(e); }); el.addEventListener('pointermove', move); el.addEventListener('pointerup', drop); el.addEventListener('pointercancel', drop);
+    }
+    head.addEventListener('click', e => { if (moved) { moved = false; e.preventDefault(); e.stopImmediatePropagation(); } }, true);
+    grip.addEventListener('click', () => { if (!moved && low()) app.foldFeed(); moved = false; });
+  },
+  // the photograph of the street while walking: it is dragged to any place, and folds to a small button; both are remembered
+  photo(X, el, close, open) {
+    let at = {}, from = null, moved = false; try { at = JSON.parse(localStorage.getItem('lb.photo')) ?? {}; } catch {}
+    const keep = () => { try { localStorage.setItem('lb.photo', JSON.stringify(at)); } catch {} };
+    const room = () => [Math.max(0, innerWidth - el.offsetWidth - 16), Math.max(0, innerHeight - el.offsetHeight - 16)];
+    const put = () => { if (!el.offsetWidth || !Number.isFinite(at.x) || !Number.isFinite(at.y)) return; const [w, h] = room(); Object.assign(el.style, { left: 8 + at.x * w + 'px', top: 8 + at.y * h + 'px', right: 'auto', bottom: 'auto' }); };
+    const fold = on => { at.shut = on; el.classList.toggle('shut', on); keep(); put(); };
+    const x = X('button', { type: 'button', class: 'x', 'aria-label': close, title: close, onclick: () => fold(true) }, '×');
+    const back = X('button', { type: 'button', class: 'back', 'aria-label': open, title: open, onclick: () => fold(false) });
+    back.innerHTML = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M4 7h4l1.500-2h5L16 7h4v12H4z"/><circle cx="12" cy="13" r="3.500"/></svg>';
+    el.append(x, back); el.classList.toggle('shut', !!at.shut);
+    el.addEventListener('dragstart', e => e.preventDefault());
+    el.addEventListener('pointerdown', e => { moved = false; if (e.button) return; const r = el.getBoundingClientRect(); from = { id: e.pointerId, x: e.clientX, y: e.clientY, l: r.left, t: r.top }; });
+    el.addEventListener('pointermove', e => {
+      if (!from || e.pointerId !== from.id) return;
+      const dx = e.clientX - from.x, dy = e.clientY - from.y; if (!moved && Math.hypot(dx, dy) < 7) return;
+      if (!moved) { moved = true; el.setPointerCapture(e.pointerId); el.classList.add('held'); }
+      const [w, h] = room(), part = (v, n) => n ? Math.min(1, Math.max(0, (v - 8) / n)) : 0; at.x = part(from.l + dx, w); at.y = part(from.t + dy, h); put();
+    });
+    const drop = () => { from = null; el.classList.remove('held'); if (moved) keep(); };
+    el.addEventListener('pointerup', drop); el.addEventListener('pointercancel', drop);
+    el.addEventListener('click', e => { if (moved) { e.preventDefault(); e.stopImmediatePropagation(); moved = false; } }, true); // a drag is not a press
+    new ResizeObserver(put).observe(el); addEventListener('resize', put);
+  },
   // the bar of the walk and of the car: one line; what the keys do opens by itself the first time, and later from the "?"
   bar(X, el, key, name) {
     const see = el.querySelector('.see'), set = on => { el.classList.toggle('help', on); ask.setAttribute('aria-expanded', String(on)); clearTimeout(el.helping); };
