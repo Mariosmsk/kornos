@@ -6,8 +6,10 @@
 //   GET  /c/ID    the worker's own page: Facebook and LinkedIn read its picture, people are taken on to the site
 //   GET  /c/ID.png  its picture
 // /push and the look at the sky every minute: push.js
+// /play, many players at once: play.js
 import { look, push, Push } from './push.js';
-export { Push };
+import { play, Play } from './play.js';
+export { Push, Play };
 const SITE = 'https://mariosmsk.github.io/kornos/';
 const ORIGINS = ['https://mariosmsk.github.io', 'https://kornos.live', 'https://www.kornos.live', 'http://127.0.0.1:8731', 'http://localhost:8731'];
 const PAGES = { el: 500, en: 100 };
@@ -79,6 +81,7 @@ export default {
       if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: { ...head, 'access-control-allow-methods': 'GET, POST, DELETE', 'access-control-allow-headers': 'content-type', 'access-control-max-age': '86400' } });
       return ['GET', 'POST', 'DELETE'].includes(req.method) ? push(req, env, say, head) : say(405, 'Not allowed', head);
     }
+    if (url.pathname === '/play') return ORIGINS.includes(from) ? play(req, env, say) : say(403, 'Not allowed');
     const k = url.pathname.match(/^\/(k\/(?:el|en)\/\d{1,4})\.png$/);
     if (k && ['GET', 'HEAD'].includes(req.method)) {
       const b = await env.CERTS.get(k[1], 'arrayBuffer');

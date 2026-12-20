@@ -25,5 +25,14 @@ class_name = "Push"
 tag = "push1"
 new_sqlite_classes = ["Push"]
 
+# many players at once (play.js)
+[[durable_objects.bindings]]
+name = "PLAY"
+class_name = "Play"
+
+[[migrations]]
+tag = "play1"
+new_sqlite_classes = ["Play"]
+
 [triggers]
 crons = ["* * * * *"]

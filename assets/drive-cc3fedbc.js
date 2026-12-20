@@ -9,14 +9,14 @@ const SHAPES = [
   { half: 2.42, wide: .9, base: 2.93, eye: [1.5, 1.25], pull: .85 },
   { half: 2.2, wide: .91, base: 2.67, eye: [1.38, .75], pull: 1.1 },
 ];
-const GARAGE = [[0, [.42, .03, .025]], [1, [.05, .1, .24]], [2, [.74, .74, .72]], [4, [.16, .25, .2]], [3, [.8, .81, .82]]];
+export const GARAGE = [[0, [.42, .03, .025]], [1, [.05, .1, .24]], [2, [.74, .74, .72]], [4, [.16, .25, .2]], [3, [.8, .81, .82]]];
 const VIEWS = [[7, 13], [13, 20], null]; // metres behind, degrees up; the last one is from the bonnet
 const TOP = 42, ROUGH = 11, BACK = 7, CORNER = 7.5; // m/s on tar, off it, in reverse
 
 export class Drive {
   on = false; v = 0; yaw = 0; x = 0; z = 0; y = 0; steer = 0; lean = 0; dip = 0; rise = 0; roll = 0; gas = 0; damage = 0; wrecked = false;
   self = { x: 0, z: 0, fx: 0, fz: -1, half: 2.2 };
-  camYaw = 0; look = 0; lift = 0; azWas = 0; pitchWas = 0; touched = 0; reach = 7; zoomed = 1; view = 0; pick = 0; parked = null; thud = 0; hud = 0; walls = new Map();
+  camYaw = 0; look = 0; lift = 0; azWas = 0; pitchWas = 0; touched = 0; reach = 7; zoomed = 1; view = 0; pick = 0; parked = null; thud = 0; shove = { x: 0, z: 0 }; hud = 0; walls = new Map();
 
   constructor(o) {
     Object.assign(this, o); // en, U, walk, cars, sound, under, X, Y, said, street, say
@@ -145,7 +145,7 @@ export class Drive {
   }
   place(at) {
     const w = this.en.rig.walk, t = this.cars.traffic;
-    this.x = at.x; this.z = at.z; this.yaw = at.az; this.v = this.steer = this.lean = this.look = this.lift = 0; this.repair();
+    this.x = at.x; this.z = at.z; this.yaw = at.az; this.shove = { x: 0, z: 0 }; this.v = this.steer = this.lean = this.look = this.lift = 0; this.repair();
     if (t) t.cars = t.cars.filter(c => Math.hypot(c.x - at.x, c.z - at.z) > 9);
     const c = this.en.city, deck = c.deck(at.x, at.z, Math.sin(at.az * RAD), -Math.cos(at.az * RAD));
     this.y = deck ?? c.height(at.x, at.z);
@@ -358,6 +358,11 @@ export class Drive {
       else v *= Math.max(0, 1 - dt * 7);
     }
     v = this.meet(v);
+    const p = this.shove; // what is left of a push by another player
+    if (Math.hypot(p.x, p.z) > .15) {
+      const x = this.x + p.x * dt, z = this.z + p.z * dt, q = Math.exp(-dt * 1.9);
+      if (this.stuck(x, z, this.yaw) <= this.stuck(this.x, this.z, this.yaw)) { this.x = x; this.z = z; p.x *= q; p.z *= q; } else p.x = p.z = 0;
+    }
     const m = this.en.city.meta, e = 60;
     this.x = clamp(this.x, m.gx0 + e, m.gx0 + (m.gw - 1) * m.cell - e); this.z = clamp(this.z, -(m.gn0 + (m.gh - 1) * m.cell) + e, -m.gn0 - e);
     this.roll += v * dt; this.v = v;
@@ -366,7 +371,7 @@ export class Drive {
   meet(v) {
     if (this.U.uTrafficOn.value < .5) return v;
     const a = this.yaw * RAD, fx = Math.sin(a), fz = -Math.cos(a), h = this.shape.half - .85;
-    for (const list of [this.cars.near, this.cars.still, this.others()]) for (const o of list) {
+    for (const list of [this.cars.near, this.cars.still, this.others(), this.cars.players ?? []]) for (const o of list) {
       if (o === this.self || Math.abs(o.x - this.x) > 14 || Math.abs(o.z - this.z) > 14) continue;
       const r = .88 + (o.half > 4 ? 1.25 : .88), l = o.half - .9, n = Math.max(1, Math.ceil(l));
       for (const u of [-h, 0, h]) for (let i = -n; i <= n; i++) {
@@ -374,11 +379,17 @@ export class Drive {
         if (d >= r || d < .01) continue;
         const nx = dx / d, nz = dz / d, x = this.x + nx * (r - d), z = this.z + nz * (r - d), into = -(fx * nx + fz * nz) * v;
         if (this.stuck(x, z, this.yaw) <= this.stuck(this.x, this.z, this.yaw)) { this.x = x; this.z = z; }
+        if (o.v !== undefined) { // another player: theirs is told, and goes along with the push (pushed)
+          if (into > 1.5 && performance.now() - this.thud > 450) { this.thud = performance.now(); this.sound.bump(); const k = Math.min(11, into * .85); this.struck?.(o.n, -nx * k, -nz * k); }
+          if (into > 0) v -= v * Math.min(1, Math.abs(fx * nx + fz * nz) * .7);
+          continue;
+        }
         if (into > 0) { this.knock(into); v -= v * Math.min(1, Math.abs(fx * nx + fz * nz) * 1.1); }
       }
     }
     return v;
   }
+  pushed(x, z) { this.shove = { x, z }; this.thud = performance.now(); this.sound.bump(); }
   others() { return this.cars.buses.filter(b => b !== this.self); }
 
   camera(dt, w, fx, fz) {
@@ -425,7 +436,7 @@ export class Drive {
     uHead.value.set(this.x + Math.sin(a) * f, this.y + .8 + this.rise * f, this.z - Math.cos(a) * f, 1);
     uHeadDir.value.set(Math.sin(a), this.rise - .035, -Math.cos(a)).normalize();
   }
-  horn() { for (const f of [392, 494]) this.sound.blip(f, f * .995, .42, .11, 0, 'square'); }
+  horn() { this.honked?.(); for (const f of [392, 494]) this.sound.blip(f, f * .995, .42, .11, 0, 'square'); }
   hum(v, gas) {
     const s = this.sound, c = s.c;
     if (!c || (!this.motor && !this.on)) return;

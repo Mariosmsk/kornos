@@ -15,7 +15,7 @@ const clock = s => { s = Math.floor(s); const h = Math.floor(s / 3600), m = Math
 const JAR = 'M9 1h9v3l-1.500 2.500c5.500 1.500 8 6 8 11 0 6-3.500 10-6.500 13.500h-9C6 27.500 2.500 23.500 2.500 17.500c0-5 2.500-9.500 8-11L9 4zM4.500 8C2 8.500.5 11 .5 14h1.800c.2-2.300 1.500-4 3.500-5zM22.500 8c2.500.5 4 3 4 6h-1.800c-.2-2.300-1.500-4-3.500-5z';
 
 export class Jars {
-  on = false; spots = []; pool = []; st = null; due = 0; name = '';
+  on = false; race = null; spots = []; pool = []; st = null; due = 0; name = '';
 
   constructor(o) {
     Object.assign(this, o); // en, walk, drive, sound, model, X, Y, say, home, lang, quiet, street, places
@@ -33,10 +33,11 @@ export class Jars {
     this.swap = X('button', { onclick: () => { this.move(this.drive.on ? 'foot' : 'car'); this.unfold(false); } });
     this.aid = X('div', { class: 'ends' }, X('button', { onclick: () => this.other() }, 'Another one'), this.swap,
       X('button', { onclick: () => { this.unfold(false); this.drive.on ? this.drive.stop() : this.walk.stop(); } }, 'From above'));
+    this.board = X('p', { class: 'board' });
     this.fold = X('div', { class: 'fold-in', hidden: true }, this.aid, X('div', { class: 'ends' }, this.time, X('button', { class: 'end', onclick: () => this.finish() }, 'End game')));
     this.hud = X('section', { class: 'kzhud', hidden: true },
       X('div', { class: 'row' }, X('span', { class: 'kzjar' }), this.count, this.arrow, this.far, this.ask, this.more),
-      X('div', { class: 'kzbar' }, this.bar), this.go, X('div', { class: 'under' }, this.clue, this.fold));
+      X('div', { class: 'kzbar' }, this.bar), this.go, X('div', { class: 'under' }, this.board, this.clue, this.fold));
     this.drive.el.querySelector('.more').addEventListener('click', () => this.unfold(false));
     this.marks = X('div', { class: 'kzpins', 'aria-hidden': 'true' });
     this.card = X('section', { class: 'kzcard', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Kouza Hunt', hidden: true });
@@ -52,7 +53,7 @@ export class Jars {
   get found() { return this.st?.got.length ?? 0; }
   get done() { return this.found >= TOTAL; }
   get helped() { return this.st.aided.includes(this.close?.i); }
-  keep() { try { this.st ? localStorage.setItem(SAVE, JSON.stringify(this.st)) : localStorage.removeItem(SAVE); } catch {} }
+  keep() { if (this.race) return; try { this.st ? localStorage.setItem(SAVE, JSON.stringify(this.st)) : localStorage.removeItem(SAVE); } catch {} }
 
   // --- cards
   show(...parts) {
@@ -64,18 +65,21 @@ export class Jars {
   shut() { this.card.hidden = true; document.body.classList.remove('kzopen'); }
   toggle() { this.card.hidden ? this.menu() : this.shut(); }
   menu() {
-    const { X } = this, some = !!this.st;
+    const { X } = this;
     this.quiet?.();
+    if (this.race) return this.mp.card();
     if (this.done) return this.certificate();
-    const ways = (foot, car) => [X('button', { class: 'pri', onclick: foot }, 'On foot'), X('button', { class: 'pri', onclick: car }, 'By car')];
-    this.show(X('span', { class: 'kzjar big' }), X('h2', {}, 'Kouza Hunt'),
-      X('p', { class: 'lead' }, this.t('{} clay jars, hidden in the village', TOTAL)),
-      some ? null : X('ol', { class: 'steps' }, X('li', {}, 'Read the clue: a place nearby and the street.'), X('li', {}, 'Go there and find the jar.'), X('li', {}, 'Stuck? Help shows an arrow. Your certificate counts it.')),
-      some ? X('div', { class: 'kzbar' }, X('i', { style: `width:${this.found / TOTAL * 100}%` })) : null,
-      some ? X('p', { class: 'kzat' }, this.t('You have found {} of {} jars.', this.found, TOTAL)) : null,
-      X('h3', {}, some ? 'Continue' : 'How will you go?'),
-      X('div', { class: 'acts2' }, ways(() => this.play('foot'), () => this.play('car'))),
-      some ? X('div', { class: 'links' }, this.found ? X('button', { onclick: () => this.certificate() }, 'Certificate') : null, X('button', { onclick: () => this.again() }, 'New game')) : null);
+    const t = (el, en) => this.mp.t(el, en), many = this.mp.racing, all = this.along ?? many > 0;
+    const pick = (on, name) => X('button', { type: 'button', 'aria-pressed': String(all === on), onclick: () => { this.along = on; this.menu(); } }, name);
+    const go = way => X('button', { class: 'pri', onclick: () => all ? this.mp.ask(way) : this.play(way) }, way === 'car' ? 'By car' : 'On foot');
+    this.show(X('div', { class: 'kzhead' }, X('span', { class: 'kzjar' }), X('div', {}, X('h2', {}, 'Kouza Hunt'), X('p', {}, this.t('{} clay jars, hidden in the village', TOTAL)))),
+      X('div', { class: 'kzseg', role: 'group' }, pick(false, t('Μόνος', 'Alone')), pick(true, t('Με άλλους', 'With others') + (many ? ` · ${many}` : ''))),
+      ...all ? [X('p', { class: 'kzsay' }, t('Ίδια κουζάκια για όλους. Όποιος φτάσει πρώτος, το παίρνει.', 'The same jars for everyone. Whoever gets there first takes it.')),
+        X('p', { class: 'kzsay' + (many ? ' now' : '') }, many ? t(`Παίζουν τώρα: ${many}. Μπες κι εσύ!`, `Playing now: ${many}. Join them!`) : t('Ξεκίνα εσύ, και οι άλλοι μπαίνουν όποτε θέλουν.', 'Start it, and others can join at any time.'))]
+      : this.found ? [X('div', { class: 'kzsofar' }, X('span', {}, t('Βρήκες', 'Found')), X('b', {}, `${this.found} / ${TOTAL}`)), X('div', { class: 'kzbar' }, X('i', { style: `width:${this.found / TOTAL * 100}%` }))]
+      : [X('ol', { class: 'steps' }, X('li', {}, 'Read the clue: a place nearby and the street.'), X('li', {}, 'Go there and find the jar.'), X('li', {}, 'Stuck? Help shows an arrow. Your certificate counts it.'))],
+      X('div', { class: 'acts2' }, go('foot'), go('car')),
+      !all && this.found ? X('div', { class: 'links' }, X('button', { onclick: () => this.certificate() }, 'Certificate'), X('button', { onclick: () => this.again() }, 'New game')) : null);
   }
   fresh() { this.leave(); this.st = null; this.keep(); this.menu(); }
   again() {
@@ -96,6 +100,19 @@ export class Jars {
     if (way) this.move(way);
     this.tell(); this.brief();
   }
+  // the same jars for all the players (play.js): the game of one's own is put aside meanwhile, and nothing of this one is kept
+  together(round, way) {
+    if (!this.race) { this.keep(); this.own = this.st; }
+    const same = this.race?.id === round.id, old = this.st;
+    this.race = { id: round.id, got: round.got };
+    this.st = { spots: round.spots, got: round.got.flatMap((n, i) => n ? [i] : []), aided: same ? old.aided : [], time: same ? old.time : 0, car: 0, foot: 0 };
+    this.play(way);
+  }
+  taken(i, mine) {
+    if (!this.st.got.includes(i)) this.st.got.push(i);
+    if (mine) { this.sound.chime(1); this.hud.classList.remove('hit'); void this.hud.offsetWidth; this.hud.classList.add('hit'); } else this.sound.blip(330, 250, .18, .08, 0, 'triangle');
+    this.tell();
+  }
   unfold(open) {
     clearTimeout(this.folding);
     this.fold.hidden = !open; this.hud.classList.toggle('open', open); this.more.setAttribute('aria-expanded', open);
@@ -113,9 +130,11 @@ export class Jars {
     else if (drive.on) drive.stop(true);
     else if (!en.rig.walk) { const at = drive.lane(this.home.x, this.home.z, this.home.az); en.rig.goal.dist > 900 && at ? walk.start(at.x, at.z, at.az) : walk.start(); }
   }
-  leave() { this.keep(); this.on = this.drive.free = false; this.hud.hidden = true; document.body.classList.remove('kzplay', 'kznew'); this.drive.unfold(false); for (const j of this.pool) j.visible = false; if (this.pin) this.pin.style.display = 'none'; }
-  quit() { this.leave(); this.say(this.Y('You left the game. Your jars are kept.')); }
-  finish() { this.leave(); this.found ? this.certificate() : this.menu(); }
+  leave() { this.keep(); this.on = this.drive.free = false; this.hud.hidden = true; document.body.classList.remove('kzplay', 'kznew'); this.drive.unfold(false); for (const j of this.pool) j.visible = false; if (this.pin) this.pin.style.display = 'none';
+    if (this.race) { this.race = null; this.st = this.own ?? null; this.own = null; this.board.textContent = ''; this.mp.send({ t: 'leave' }); }
+  }
+  quit() { if (this.race) return this.finish(); this.leave(); this.say(this.Y('You left the game. Your jars are kept.')); }
+  finish() { const race = this.race; this.leave(); if (race) return this.mp.result(race); this.found ? this.certificate() : this.menu(); }
   // one jar is looked for at a time: the closest, until it is found or another one is asked for
   aim(left) {
     if (!left.some(([, p]) => p === this.close)) { this.close = left[0]?.[1]; this.passed = new Set(); this.hint(); }
@@ -168,6 +187,7 @@ export class Jars {
     if (this.pinm.textContent !== s) this.pinm.textContent = s;
   }
   pick(i) {
+    if (this.race) return this.mp.claim(i);
     const s = this.st;
     const how = this.drive.on ? 'car' : 'foot';
     s[how] = (s[how] || 0) + 1; s.got.push(i); this.keep(); this.sound.chime(1); this.hud.classList.remove('hit'); void this.hud.offsetWidth; this.hud.classList.add('hit');
@@ -261,6 +281,7 @@ export class Jars {
     this.arrow.hidden = this.far.hidden = !w || !this.helped; this.ask.hidden = this.helped;
   }
   tell() {
+    this.board.textContent = this.race ? this.mp.board(this.race) : '';
     this.count.textContent = `${this.found} / ${TOTAL}`; this.bar.style.width = this.found / TOTAL * 100 + '%';
   }
 

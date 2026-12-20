@@ -92,6 +92,10 @@ Keep index.html, .nojekyll, .gitattributes and the asset folders at the reposito
 
 Shared certificates of the Kouza Hunt need the Cloudflare Worker in `worker/`, which gives each one a public page for a year: `cd worker`, then `npx wrangler deploy`. The pages are the 600 in `k/`, written by `python worker/pages.py`; when all are in use, the worker shows its own. Without it the player adds the picture to the post.
 
+### Many players
+
+Whoever walks or drives gets a number (“Bot 4821”), or the name they choose, is seen by the others and by those who look at the map, and can play the Kouza Hunt with them. The same worker connects them (`worker/play.js`): run `npx wrangler deploy` before the site is published.
+
 ### Notifications on phones
 
 The same worker sends them (`worker/push.js`). Once a minute it reads `api/live.mjs` and, every five minutes, the orange and red warnings of MeteoAlarm. `npx wrangler deploy` is all it needs: it makes its own keys the first time. Do not delete the Durable Object `Push`, or every phone has to turn its notifications on again. It keeps, for each phone, only the address its browser gave, the language and what was asked for, until the notifications are turned off.
