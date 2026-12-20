@@ -8,10 +8,18 @@ const asApp = () => matchMedia('(display-mode: standalone)').matches || navigato
 const can = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 const lang = () => document.documentElement.lang.startsWith('en') ? 'en' : 'el';
 const key = s => Uint8Array.from(atob(s.replaceAll('-', '+').replaceAll('_', '/')), c => c.charCodeAt(0));
-let app, ask = null, busy = false;
+let app, ask = null, busy = false, looking = 0;
 const again = () => { if (app?.open === 'settings') app.renderSettings(); Pwa.badge(); };
 addEventListener('beforeinstallprompt', e => { ask = e; again(); });
 addEventListener('appinstalled', () => { ask = null; again(); });
+
+// how far an aircraft is from the village now (m), how near its straight way passes (m), and in how many seconds (below 0: it has passed)
+const HOME = [34.9226, 33.393];
+function where(e, now) {
+  const a = (e.heading ?? 0) * Math.PI / 180, v = e.speed || 1, go = v * Math.max(0, now - e.t) / 1e3;
+  const x = (HOME[1] - e.lon) * 111320 * Math.cos(HOME[0] * Math.PI / 180) - Math.sin(a) * go, y = (HOME[0] - e.lat) * 111320 - Math.cos(a) * go;
+  return { dist: Math.hypot(x, y), miss: Math.abs(x * Math.cos(a) - y * Math.sin(a)), eta: (x * Math.sin(a) + y * Math.cos(a)) / v };
+}
 
 async function tell(method, body) {
   const r = await fetch(SERVER, { method, body: body && JSON.stringify(body), headers: body ? { 'content-type': 'application/json' } : {}, signal: AbortSignal.timeout(15000) });
@@ -28,13 +36,49 @@ export const Pwa = {
   air() { return !this.on || this.want.air; },
   async start(a) {
     app = a; this.badge();
+    const here = new URL(location.href), wanted = here.searchParams.get('open');
+    if (wanted) { here.searchParams.delete('open'); const title = here.searchParams.get('title'), told = +here.searchParams.get('told'); here.searchParams.delete('title'); here.searchParams.delete('told'); history.replaceState(null, '', here); this.show(wanted, title, told); }
     if (!('serviceWorker' in navigator)) return;
-    navigator.serviceWorker.addEventListener('message', e => { const id = e.data?.open; if (id && app.live.entities.has(id)) app.select({ t: 'entity', id }, true); else if (id && app.live.events.has(id)) app.select({ t: 'event', id }, true); });
+    navigator.serviceWorker.addEventListener('message', e => { if (e.data?.open) this.show(e.data.open, e.data.title, e.data.told); });
     try {
       const r = await navigator.serviceWorker.register('./sw.js');
       // browsers change the address now and then
       if (this.on && ((await r.pushManager.getSubscription())?.endpoint !== this.told.endpoint || this.told.lang !== lang())) await this.join();
     } catch { /* the next visit tries again */ }
+  },
+  // what a message was about. The map may still be loading, or have slept in the background with old positions: wait for new ones
+  async show(id, title, told) {
+    const turn = ++looking, sel = app.sel, air = id.startsWith('aircraft:');
+    for (let end = Date.now() + 3e4; Date.now() < end; await new Promise(r => setTimeout(r, 300))) {
+      if (turn !== looking || app.sel !== sel) return; // another message, or they chose something themselves
+      if (document.querySelector('.boot:not(.out)')) { end = Date.now() + 3e4; continue; }
+      const e = app.live.entities.get(id);
+      if (e && app.live.now() - e.t < 12e4) {
+        const p = air && where(e, app.live.now());
+        // the camera does not go further than the map: from there on it stays over the village
+        app.select({ t: 'entity', id }, !p || p.dist < 24e3);
+        if (p) this.card(e.label, p, told);
+        return;
+      }
+      if (app.live.events.has(id)) return app.select({ t: 'event', id }, true);
+    }
+    if (air) this.card(/^✈ (.{1,60}?)(?::| is over | will pass )/.exec(title ?? '')?.[1], null, told);
+  },
+  // is it coming, over the village, or gone? p: where it is now, null when it is not seen any more
+  card(who, p, told) {
+    const en = lang() === 'en', ago = told > 0 ? (Date.now() - told) / 1e3 : 0, name = who || (en ? 'The aircraft' : 'Το αεροπλάνο');
+    const min = s => { const n = Math.max(1, Math.round(s / 60)); return en ? `${n} min` : `${n} λεπτ${n === 1 ? 'ό' : 'ά'}`; };
+    const km = p && Math.round(p.dist / 1e3), far = p ? en ? `Now ${km} km away` : `Τώρα είναι ${km} χλμ. μακριά` : en ? 'It is no longer on the map' : 'Δεν φαίνεται πια στον χάρτη';
+    const [a, b] = p && p.dist < 2500 ? [en ? `${name} is over Kornos now` : `${name}: πάνω από τον Κόρνο τώρα`, '']
+      : p && p.eta > 0 && p.miss < 3000 ? [en ? `${name} will pass over Kornos` : `${name}: θα περάσει πάνω από τον Κόρνο`, en ? `In about ${min(p.eta)}` : `Σε περίπου ${min(p.eta)}`]
+      : p && p.eta <= 0 && p.miss < 5000 ? [en ? `${name} has already passed over Kornos` : `${name}: πέρασε ήδη πάνω από τον Κόρνο`, `${en ? `About ${min(-p.eta)} ago` : `Πριν από περίπου ${min(-p.eta)}`} · ${far}`]
+      // messages come up to 5 minutes before it passes; it has turned since, or is out of sight
+      : ago > 360 ? [en ? `${name} must have passed already` : `${name}: λογικά πέρασε ήδη από τον Κόρνο`, `${en ? `The message came ${min(ago)} ago` : `Η ειδοποίηση ήρθε πριν από ${min(ago)}`} · ${far}`]
+      : [en ? `${name} is not over Kornos now` : `${name}: δεν είναι πάνω από τον Κόρνο τώρα`, far];
+    const el = (t, c, ...k) => { const n = document.createElement(t); if (c) n.className = c; n.append(...k); return n; };
+    const no = el('button', 'no', '×'), box = el('div', 'hu asis', el('div', 'go', el('i', '', '✈'), el('span', '', el('b', '', a), el('em', '', b))), no);
+    no.setAttribute('aria-label', en ? 'Close' : 'Κλείσιμο'); no.onclick = () => box.remove();
+    app.headsUp.box.replaceChildren(box); setTimeout(() => box.remove(), 4e4);
   },
   async join() {
     const r = await navigator.serviceWorker.ready;
