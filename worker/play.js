@@ -123,9 +123,9 @@ export class Play extends DurableObject {
   webSocketClose(ws) { this.drop(ws); }
   webSocketError(ws) { this.drop(ws); }
 
-  // [0 in the air, 1 on foot, 2 in a car; x, z, y; the way they face; which car]. All who moved are told together
+  // [0 in the air, 1 on foot, 2 in a car, 3 on a chair; x, z, y; the way they face; which car, or what they ordered, and forty times the person they chose]. All who moved are told together
   move(ws, p, s) {
-    if (!Array.isArray(s) || s.length !== 6 || ![0, 1, 2].includes(s[0]) || !num(s[1], FAR) || !num(s[2], FAR) || !num(s[3], FAR) || !num(s[4], 360) || !Number.isInteger(s[5]) || s[5] < 0 || s[5] > 9) return;
+    if (!Array.isArray(s) || s.length !== 6 || ![0, 1, 2, 3].includes(s[0]) || !num(s[1], FAR) || !num(s[2], FAR) || !num(s[3], FAR) || !num(s[4], 360) || !Number.isInteger(s[5]) || s[5] < 0 || s[5] > 3999) return;
     p.s = s; this.keep(ws); this.moved.add(ws);
     this.timer ??= setTimeout(() => {
       this.timer = null;

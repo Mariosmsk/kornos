@@ -10,6 +10,10 @@ const turn = a => ((a + 180) % 360 + 360) % 360 - 180;
 const rgb = (h, s, v) => [5, 3, 1].map(n => { const k = (n + h * 6) % 6; return v - v * s * Math.max(0, Math.min(k, 4 - k, 1)); });
 const hue = n => n * .61803 % 1;
 
+// the person one walks as: 0 is the one of the number, else 1 + woman + 2 * clothes + 20 * hair. It goes with the last number of the place, forty at a time
+const TOPS = [[.1, .16, .34], [.36, .05, .05], [.1, .3, .16], [.62, .6, .56], [.045, .05, .06], [.62, .36, .05], [.08, .32, .38], [.3, .12, .3], [.6, .22, .28], [.3, .19, .1]], HAIR = [[.35, '#2b2019'], [.7, '#5b3a22'], [.93, '#9a7144'], [.1, '#b9b6b1']];
+const css = c => `rgb(${c.map(v => Math.round(255 * v ** (1 / 2.2)))})`;
+
 export class Play {
   n = 0; ws = null; others = new Map(); names = new Map(); racing = 0; off = get('hidden') === '1'; key = crypto.randomUUID(); fails = 0; sent = ''; due = 0; left = 0; asked = null; in = false; claims = new Map();
 
@@ -125,7 +129,7 @@ export class Play {
     // in from the air, or far away at once: there without a way between
     if (p.m !== m || last && Math.hypot(last.x - x, last.z - z) > 60) p.q = [];
     else if (last && now - last.t > 500) p.q.push({ ...last, t: now - 200 }); // it stood until now
-    p.m = m; p.c = c; p.q.push(s);
+    p.m = m; p.c = c % 40; p.look = Math.floor(c / 40); p.q.push(s);
   }
 
   // louder from near
@@ -138,7 +142,7 @@ export class Play {
     const list = this.cars.players = [];
     for (const p of this.others.values()) if (p.m === 2 && p.x !== undefined) { const a = p.az * RAD; list.push({ n: p.n, x: p.x, z: p.z, fx: Math.sin(a), fz: -Math.cos(a), half: 2.2, v: p.way ?? 0 }); }
     if (!this.in) list.length = 0; // nobody bumps into who is hidden
-    if (!w || w.car) return;
+    if (!w || w.car || this.rooms?.room) return;
     for (const o of list) {
       const dx = w.x - o.x, dz = w.z - o.z, along = dx * o.fx + dz * o.fz, side = dz * o.fx - dx * o.fz, out = 1.45 - Math.abs(side);
       if (Math.abs(along) > o.half + .5 || out <= 0) continue;
@@ -164,8 +168,8 @@ export class Play {
     this.touch(w); this.labels(w);
   }
   state() {
-    const w = this.en.rig.walk, d = this.drive, r = v => Math.round(v * 100) / 100;
-    const s = !w ? [0, 0, 0, 0, 0, 0] : d.on ? [2, r(d.x), r(d.z), r(d.y), Math.round(turn(d.yaw)), d.pick] : [1, r(w.x), r(w.z), r(w.eye - 1.7), Math.round(turn(w.az)), 0], text = s.join();
+    const sit = this.en.rig.walk?.sit, w = this.en.rig.walk, d = this.drive, r = v => Math.round(v * 100) / 100, look = this.look * 40;
+    const s = !w ? [0, 0, 0, 0, 0, 0] : sit ? [3, r(sit.x), r(sit.z), r(this.ground(sit.x, sit.z)), Math.round(turn(sit.hd / RAD)), sit.item + look] : d.on ? [2, r(d.x), r(d.z), r(d.y), Math.round(turn(d.yaw)), d.pick + look] : [1, r(w.x), r(w.z), r(w.eye - 1.7), Math.round(turn(w.az)), look], text = s.join();
     if (text === this.sent) return; // standing still costs nothing
     this.sent = text; this.send({ t: 's', s });
   }
@@ -177,33 +181,43 @@ export class Play {
     p.sp += (Math.min(50, go / dt) - p.sp) * Math.min(1, dt * 8); { const r = a.az * RAD; p.way = p.sp * ((x - p.x) * Math.sin(r) - (z - p.z) * Math.cos(r) < 0 ? -1 : 1); } if (go < 5) p.ph += go * (p.sp > 6 ? 2.2 : 3.6);
     p.x = x; p.z = z; p.y = a.y + (b.y - a.y) * k; p.az = a.az + turn(b.az - a.az) * k;
   }
+  // inside a shop the floor of the room (inside.js); and only who is in the same room, or outside like us
+  ground(x, z) { return this.rooms?.room?.y ?? this.en.city.height(x, z); }
+  same(p) { const r = this.rooms?.room; return r ? Math.abs(p.y - r.y) < 3 : !this.rooms?.under(p); }
   // the ground under somebody: the bridge, or the road below it
   floor(x, z, y, fx, fz) { const c = this.en.city, d = c.deck(x, z, fx, fz); return d != null && Math.abs(y - d) < 2.5 ? d : c.height(x, z); }
   walkers(near) {
     const { people } = this, off = people.off, kit = people.kit, floor = people.floor, most = [people.met.length, people.all.length, people.touched.length];
     people.off = null;
     for (const p of this.others.values()) {
-      if (p.m !== 1 || p.x === undefined || Math.hypot(p.x - near.x, p.z - near.z) > 400) continue;
-      const a = p.az * RAD; people.floor = this.floor(p.x, p.z, p.y, Math.sin(a), -Math.cos(a));
-      people.kit = this.kit(p.n);
+      if (p.m !== 1 && p.m !== 3 || p.x === undefined || Math.hypot(p.x - near.x, p.z - near.z) > 400 || !this.same(p)) continue;
+      const a = p.az * RAD; people.floor = this.rooms?.room?.y ?? this.floor(p.x, p.z, p.y, Math.sin(a), -Math.cos(a));
+      people.kit = this.kit(p.n, p.look);
+      if (p.m === 3) { this.seated(p.x, p.z, a, p.n, this.table?.eating(p.c, p.since)); continue; }
       people.put(p.x, p.z, a, p.sp > 6 ? 1.4 : p.sp > .3 ? 1 : 0, p.ph, false, IDS + p.n, false);
     }
     people.off = off; people.kit = kit; people.floor = floor;
     [people.met.length, people.all.length, people.touched.length] = most; // they are no villagers: no invented talk with them
   }
-  // --- on foot, seen from behind like the car: the button Camera, or C
+  // --- on foot, seen from behind like the car; the button Camera, or C, changes to the eyes and back
   camera() {
     const { en, walk, X } = this, rig = en.rig, next = () => { this.back = !this.back; this.reach = .6; put('walkcam', this.back ? '1' : '0'); };
-    this.back = get('walkcam') === '1'; this.nextCamera = next;
+    this.back = get('walkcam') !== '0'; this.nextCamera = next; this.look = Math.max(0, Math.min(80, +get('look') | 0));
+    walk.el.querySelector('.see').prepend(X('button', { type: 'button', class: 'walkwho', onclick: e => { e.currentTarget.blur(); this.dress(); } }, this.t('Άνθρωπος', 'Person')));
     walk.el.querySelector('.see').prepend(X('button', { type: 'button', class: 'walkcam', title: 'C', onclick: e => { e.currentTarget.blur(); next(); } }, 'Camera'));
     addEventListener('keydown', e => { if (e.key.toLowerCase() === 'c' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && rig.walk && !rig.walk.car && !e.target.closest?.('input,textarea')) next(); });
     rig.behind = (w, cam, dt) => {
       if (!this.back) return;
-      const a = w.az * RAD, sx = Math.sin(a), sz = -Math.cos(a), el = Math.max(-8, Math.min(70, 13 - w.pitch)) * RAD, far = 4.2;
+      const a = w.az * RAD, sx = Math.sin(a), sz = -Math.cos(a), card = this.jars.card;
+      if (!card.hidden && card.classList.contains('dressing')) { // face to face while one chooses
+        let d = innerWidth <= 760 ? 4.4 : 2.9; while (d > 1.2 && rig.blocked(w.x + sx * d, w.z + sz * d)) d -= .2; const low = innerWidth <= 760 ? 1.1 : .05;
+        cam.position.set(w.x + sx * d, w.eye - .1, w.z + sz * d); cam.lookAt(w.x, w.eye - .6 - low, w.z); return;
+      }
+      const el = Math.max(-8, Math.min(70, 13 - w.pitch)) * RAD, far = 4.2;
       let free = far; // nearer when a wall stands between
-      for (let d = .4; d < far; d += .2) if (rig.blocked(w.x - sx * d * Math.cos(el), w.z - sz * d * Math.cos(el)) && Math.sin(el) * d < 4) { free = Math.max(.5, d - .35); break; }
+      for (let d = .4; d < far; d += .2) if ((this.rooms?.room ? (x, z) => this.rooms.wall(x, z) : rig.blocked)(w.x - sx * d * Math.cos(el), w.z - sz * d * Math.cos(el)) && Math.sin(el) * d < 4) { free = Math.max(.5, d - .35); break; }
       const r = this.reach = Math.min(free, (this.reach ?? far) + (free - (this.reach ?? far)) * (dt ? 1 - Math.exp(-dt * 5) : 1)), x = w.x - sx * r * Math.cos(el), z = w.z - sz * r * Math.cos(el);
-      cam.position.set(x, Math.max(w.eye + .1 + r * Math.sin(el), rig.h(x, z) + .4), z); cam.lookAt(w.x + sx * 1.5, w.eye - .45 - Math.tan(Math.max(0, w.pitch) * -RAD) * 1.5, w.z + sz * 1.5);
+      const y = Math.max(w.eye + .1 + r * Math.sin(el), rig.h(x, z) + .4); cam.position.set(x, this.rooms?.room ? Math.min(y, this.rooms.room.y + 2.75) : y, z); cam.lookAt(w.x + sx * 1.5, w.eye - .45 - Math.tan(Math.max(0, w.pitch) * -RAD) * 1.5, w.z + sz * 1.5);
     };
   }
   myself() {
@@ -213,15 +227,33 @@ export class Play {
     m.sp += (Math.min(20, go / dt) - m.sp) * Math.min(1, dt * 10); if (go < 5) m.ph += go * (m.sp > 6 ? 2.2 : 3.6);
     if (!this.back || this.reach < 1.1) return; // too near a wall: from the eyes again
     const { me, wide, kit, floor, off } = people, all = people.all.length;
-    people.me = people.off = null; people.wide = []; people.floor = w.eye - 1.73; people.kit = this.kit(this.n);
-    people.put(w.x, w.z, w.az * RAD, m.sp > 6 ? 1.4 : m.sp > .3 ? 1 : 0, m.ph, false, IDS + this.n, false);
+    people.me = people.off = null; people.wide = []; people.floor = w.eye - 1.73; people.kit = this.kit(this.n, this.look);
+    if (w.sit) { people.floor = this.rooms?.room?.y ?? null; this.seated(w.x, w.z, w.sit.hd, this.n, this.table?.eating(w.sit.item, w.sit.since)); } else people.put(w.x, w.z, w.az * RAD, m.sp > 6 ? 1.4 : m.sp > .3 ? 1 : 0, m.ph, false, IDS + this.n, false);
     Object.assign(people, { me, wide, kit, floor, off }); people.all.length = all;
   }
-  kit(n) { return [rgb(hue(n), .8, .6).map(v => v ** 2.2), [.04, .05, .09], 0]; }
+  // on a chair; with something to eat or drink the hand goes to the mouth (2.5 in the shader)
+  seated(x, z, a, n, eats) {
+    const { people } = this, had = people.sets.map(s => s.n); people.put(x, z, a, 2, 0, false, IDS + n, false);
+    if (eats) people.sets.forEach((s, i) => { if (s.n > had[i]) s.a[3].setX(s.n - 1, 2.5); });
+  }
+  kit(n, look) {
+    if (look > 0 && look <= 80) { const k = look - 1; return [TOPS[(k >> 1) % 10], [.04, .05, .09], 0, k & 1, HAIR[Math.floor(k / 20)][0] / 17.3]; }
+    return [rgb(hue(n), .8, .6).map(v => v ** 2.2), [.04, .05, .09], 0];
+  }
+  // another person, as another car: man or woman, clothes, hair
+  dress() {
+    const { X, jars } = this, k = this.look ? this.look - 1 : 0, now = [k & 1, (k >> 1) % 10, Math.floor(k / 20)];
+    const set = (i, v) => { now[i] = v; this.look = 1 + now[0] + 2 * now[1] + 20 * now[2]; put('look', String(this.look)); if (!this.back) this.nextCamera(); this.dress(); };
+    const dots = (i, list, name) => X('div', { class: 'mpdress' }, ...list.map((c, v) => X('button', { type: 'button', class: this.look && now[i] === v ? 'on' : '', style: `--c:${c}`, 'aria-label': `${name} ${v + 1}`, onclick: () => set(i, v) })));
+    jars.show(X('h2', {}, this.t('Ο άνθρωπός σου', 'Your person')), X('div', { class: 'acts2 mpwho' }, ...[this.t('Άντρας', 'Man'), this.t('Γυναίκα', 'Woman')].map((s, v) => X('button', { type: 'button', class: this.look && now[0] === v ? 'pri' : '', onclick: () => set(0, v) }, s))),
+      X('h3', {}, this.t('Ρούχα', 'Clothes')), dots(1, TOPS.map(css), this.t('Ρούχα', 'Clothes')), X('h3', {}, this.t('Μαλλιά', 'Hair')), dots(2, HAIR.map(h => h[1]), this.t('Μαλλιά', 'Hair')),
+      X('button', { type: 'button', class: 'mpalone', onclick: () => jars.shut() }, this.t('Εντάξει', 'Done')));
+    jars.card.classList.add('dressing');
+  }
   drivers(near, low) {
     const { cars } = this;
     for (const p of this.others.values()) {
-      if (p.m !== 2 || p.x === undefined || Math.hypot(p.x - near.x, p.z - near.z) > 1500) continue;
+      if (this.rooms?.room || p.m !== 2 || p.x === undefined || Math.hypot(p.x - near.x, p.z - near.z) > 1500) continue;
       const [kind, coat] = this.coats[p.c] ?? this.coats[0], k = cars.kinds[kind]; if (!k || k.n >= k.at.count) continue;
       const a = p.az * RAD, fx = Math.sin(a), fz = -Math.cos(a), back = this.floor(p.x - fx * 1.4, p.z - fz * 1.4, p.y, fx, fz), front = this.floor(p.x + fx * 1.4, p.z + fz * 1.4, p.y, fx, fz), y = (back + front) / 2, up = (front - back) / 2.8;
       k.at.setXYZW(k.n, p.x, y + .03, p.z, a); k.coat.setXYZW(k.n, ...coat, up); k.n++;
@@ -231,13 +263,13 @@ export class Play {
   labels(w) {
     const v = this.v ??= this.en.rig.cam.position.clone(), seen = new Set();
     for (const p of this.others.values()) {
-      if (!p.m || p.x === undefined) continue;
+      const within = this.rooms?.room; if (!p.m || p.x === undefined || within && !this.same(p)) continue;
       const d = w ? Math.hypot(p.x - w.x, p.z - w.z) : 0;
-      v.set(p.x, this.en.city.height(p.x, p.z), p.z); if (Math.abs(p.y - v.y) < 12) v.y = Math.max(v.y, p.y); v.y += p.m === 2 ? 2.2 : 2.15; v.project(this.en.rig.cam);
+      v.set(p.x, this.ground(p.x, p.z), p.z); if (Math.abs(p.y - v.y) < 12) v.y = Math.max(v.y, p.y); v.y += p.m === 2 ? 2.2 : p.m === 3 ? 1.7 : 2.15; v.project(this.en.rig.cam);
       if (d > 600 || v.z > 1 || Math.abs(v.x) > 1 || Math.abs(v.y) > 1) continue;
       seen.add(p);
       if (!p.tag) { p.tag = this.X('span', { class: 'mptag', style: `--c:${this.colour(p.n)}` }, this.X('b'), this.X('em')); p.label = p.bubble = ''; this.tags.append(p.tag); }
-      const s = this.called(p.n) + (d > 25 ? ` · ${Math.round(d / 5) * 5} ${this.t('μ.', 'm')}` : ''); if (p.label !== s) p.tag.firstChild.textContent = p.label = s;
+      const s = this.called(p.n) + (!within && this.rooms?.under(p) ? this.t(' · μέσα', ' · inside') : '') + (d > 25 ? ` · ${Math.round(d / 5) * 5} ${this.t('μ.', 'm')}` : ''); if (p.label !== s) p.tag.firstChild.textContent = p.label = s;
       if (p.words && performance.now() > p.words.end) p.words = null;
       const say = p.words?.text ?? ''; if (p.bubble !== say) p.tag.lastChild.textContent = p.bubble = say;
       p.tag.style.transform = `translate(${((v.x + 1) / 2 * innerWidth).toFixed(1)}px,${((1 - v.y) / 2 * innerHeight).toFixed(1)}px) translate(-50%,-100%)`;
@@ -267,7 +299,7 @@ export class Play {
     const far = p => w && p.m && p.x !== undefined ? Math.hypot(p.x - w.x, p.z - w.z) : Infinity, list = [...this.others.values()].sort((a, b) => far(a) - far(b));
     const see = p => { jars.shut(); this.en.rig.flyTo({ x: p.x, z: p.z, dist: 180 }); };
     jars.show(...this.in ? this.head() : [X('div', { class: 'mphead' }, X('b', {}, this.inside ? this.t('Εξαφανισμένος', 'Invisible') : this.t('Παίζουν τώρα', 'Playing now')), this.inside ? X('button', { onclick: () => this.hide(false) }, this.t('Εμφάνισέ με', 'Show me')) : null)],
-      list.length ? X('ul', { class: 'mplist' }, ...list.slice(0, 12).map(p => X('li', {}, this.dot(p.n), X('b', {}, this.called(p.n)), X('span', {}, (p.m === 2 ? this.t('με αυτοκίνητο', 'by car') : p.m ? this.t('με τα πόδια', 'on foot') : this.t('από ψηλά', 'from above')) + (far(p) < 1e5 ? ` · ${Math.round(far(p))} ${this.t('μ.', 'm')}` : '')), !this.inside && p.m ? X('button', { onclick: () => see(p) }, this.t('Δες', 'See')) : null)), list.length > 12 ? X('li', {}, `+${list.length - 12}`) : null)
+      list.length ? X('ul', { class: 'mplist' }, ...list.slice(0, 12).map(p => X('li', {}, this.dot(p.n), X('b', {}, this.called(p.n)), X('span', {}, (p.m === 2 ? this.t('με αυτοκίνητο', 'by car') : this.rooms?.of(p) ? `${this.t('μέσα', 'inside')}: ${this.rooms.Y(this.rooms.of(p).name)}` : p.m === 3 ? this.t('κάθεται', 'sitting') : p.m ? this.t('με τα πόδια', 'on foot') : this.t('από ψηλά', 'from above')) + (far(p) < 1e5 ? ` · ${Math.round(far(p))} ${this.t('μ.', 'm')}` : '')), !this.inside && p.m ? X('button', { onclick: () => see(p) }, this.t('Δες', 'See')) : null)), list.length > 12 ? X('li', {}, `+${list.length - 12}`) : null)
         : X('p', { class: 'mpnote' }, this.t('Κανένας άλλος εδώ τώρα.', 'No one else is here now.')),
       X('div', { class: 'mphunt' }, X('span', { class: 'kzjar' }), X('div', {}, X('b', {}, this.t('Κυνήγι Κούζας μαζί', 'Kouza Hunt together')), X('small', {}, this.racing ? this.t(`Παίζουν τώρα: ${this.racing}`, `Playing now: ${this.racing}`) : this.t('Όποιος φτάσει πρώτος, το παίρνει.', 'Whoever gets there first takes it.')))),
       this.ways(), !this.in ? null : X('button', { class: 'mpalone', title: this.t('Οι άλλοι δεν θα σε βλέπουν. Εσύ θα τους βλέπεις.', 'The others will not see you. You will still see them.'), onclick: () => this.hide(true) }, this.t('Εξαφάνισέ με', 'Make me invisible')));

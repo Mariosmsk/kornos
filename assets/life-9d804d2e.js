@@ -87,7 +87,8 @@ export class Life {
     h.line.geometry.dispose(); h.line.geometry = new this.SegGeo().setPositions(seg);
   }
   hover(e, taken) {
-    const inside = this.en.mpp < 5 && !this.en.rig.walk?.car, p = !taken && inside ? this.who(e.clientX, e.clientY) : null;
+    const inside = this.en.mpp < 5 && !this.en.rig.walk, // in the street nothing lights up
+      p = !taken && inside ? this.who(e.clientX, e.clientY) : null;
     this.hot = taken || p || !inside ? null : this.en.city.pick(this.en.rig.ray(e.clientX, e.clientY));
     return p ? this.t('Χαιρέτα', 'Say hello') : this.hot ? this.hot.name || ' ' : '';
   }
@@ -643,7 +644,8 @@ export class Life {
     { const on = this.lit && this.U.uLamps.value > .02 && this.en.city.height(PITCH.x, PITCH.z); if (on && !this.glow) this.lamps(); this.U.uFlood.value = on ? this.U.uLamps.value * 1.1 : 0; if (this.glow) this.glow.visible = !!on; }
     if (this.lines) { const d = this.en.rig.cam.position.distanceTo(this.mid ??= this.en.rig.cam.position.clone().set(PITCH.x, this.en.city.height(PITCH.x, PITCH.z), PITCH.z)), o = clamp((d - 500) / 500, 0, 1) * clamp((7000 - d) / 2000, 0, 1) * (1 - .7 * this.U.uNight.value); for (const l of this.lines) { l.visible = o > .01 && !this.en.rig.walk; l.material.opacity = o * .9; } }
     const n = performance.now(), sel = this.app.sel, pick = sel?.t === 'building' && sel.id ? sel : null;
-    this.show(this.hold.pick, pick); this.show(this.hold.hover, this.hot && this.hot.id !== pick?.id ? this.hot : null);
+    if (this.en.rig.walk) this.hot = null;
+    this.show(this.hold.pick, this.en.rig.walk ? null : pick); this.show(this.hold.hover, this.hot && this.hot.id !== pick?.id ? this.hot : null);
     if (n - this.looked > 1000) { this.looked = n; this.look(); for (const [k, v] of this.people.wave) if (v < this.now()) this.people.wave.delete(k); }
     const g = this.game, s0 = g && g.now < g.sing && this.at(...spot(15.5, 1.7), 4.6); this.song.hidden = !s0;
     if (s0) { if (this.song.textContent !== g.song) this.song.textContent = g.song; this.song.style.transform = `translate(${s0[0]}px,${s0[1]}px) translate(-50%,-100%)`; }

@@ -59,7 +59,7 @@ export class Jars {
   // --- cards
   show(...parts) {
     this.card.replaceChildren(this.X('button', { class: 'x', 'aria-label': 'Close', onclick: () => this.shut() }, '×'), ...parts.filter(Boolean));
-    this.card.hidden = false; this.card.scrollTop = 0; document.body.classList.add('kzopen');
+    this.card.classList.remove('dressing'); this.card.hidden = false; this.card.scrollTop = 0; document.body.classList.add('kzopen');
     for (const k of ['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' ']) this.en.rig.press(k, false);
     this.card.querySelector('.pri')?.focus({ preventScroll: true });
   }
