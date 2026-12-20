@@ -553,8 +553,8 @@ export class Life {
   // ---- to play with them
   controls() {
     const { X } = this, rig = this.en.rig, act = k => e => { e?.preventDefault?.(); if (this.game) this.game.act = k; };
-    this.score = X('b', {}, ''); this.time = X('time', {}, '00:00'); this.more = X('button', { type: 'button', class: 'more', 'aria-expanded': 'false', 'aria-label': this.t('Επιλογές αγώνα', 'Match options'), onclick: () => this.menu(!this.hud.classList.contains('open')) }, '⋯'); this.want = [0, 0, false]; this.stick = [0, 0];
-    this.hud = X('div', { class: 'walkbar playbar', hidden: true }, X('div', { class: 'score' }, X('img', { src: './city/kornosfc.png', alt: '' }), X('span', {}, this.t('Κόρνος', 'Kornos')), this.score, X('span', { class: 'away' }, this.t('Φιλοξενούμενοι', 'Visitors')), this.time, this.more),
+    this.score = X('b', {}, ''); this.time = X('time', {}, '00:00'); this.dots = X('button', { type: 'button', class: 'more', 'aria-expanded': 'false', 'aria-label': this.t('Επιλογές αγώνα', 'Match options'), onclick: () => this.menu(!this.hud.classList.contains('open')) }, '⋯'); this.want = [0, 0, false]; this.stick = [0, 0];
+    this.hud = X('div', { class: 'walkbar playbar', hidden: true }, X('div', { class: 'score' }, X('img', { src: './city/kornosfc.png', alt: '' }), X('span', {}, this.t('Κόρνος', 'Kornos')), this.score, X('span', { class: 'away' }, this.t('Φιλοξενούμενοι', 'Visitors')), this.time, this.dots),
       X('p', { class: 'keys' }, this.t('Βελάκια ή WASD για τρέξιμο, Shift για σπριντ, κενό για πάσα (ή για να ζητήσεις μπάλα), F για σουτ ή για να κλέψεις την μπάλα, Q και E για να κοιτάξεις γύρω.', 'Arrows or WASD to run, Shift to sprint, Space to pass (or to call for the ball), F to shoot or to steal the ball, Q and E to look around.')),
       X('p', { class: 'see' }, X('button', { type: 'button', onclick: () => this.fresh() }, this.t('Νέο παιχνίδι', 'New match')), X('button', { type: 'button', onclick: () => this.leave() }, this.t('Βγες από το παιχνίδι', 'Leave the match')), X('button', { type: 'button', onclick: () => this.end() }, this.t('Τέλος φιλικού', 'End the friendly'))));
     const knob = X('i', {}), base = X('div', { class: 'stick' }, knob), drag = e => { const r = base.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * 2 - 1, y = (e.clientY - r.top) / r.height * 2 - 1, n = Math.max(1, Math.hypot(x, y)); this.stick = [x / n, -y / n]; knob.style.transform = `translate(${x / n * 36}px,${y / n * 36}px)`; }, drop = () => { this.stick = [0, 0]; knob.style.transform = ''; };
@@ -586,7 +586,7 @@ export class Life {
     if (g.by != null) { const foe = g.men[g.by].side === 1, b = foe ? this.t('Κλέψιμο', 'Steal') : this.t('Σουτ', 'Shoot'); if (this.shotB.textContent !== b) { this.shotB.textContent = b; this.shotB.classList.toggle('steal', foe); } } }
   tell() { const s = this.game?.score ?? [0, 0]; this.score.textContent = `${s[0]} – ${s[1]}`; }
   // on a phone what one can do with the match is behind the three dots
-  menu(on) { this.hud.classList.toggle('open', on); this.more.setAttribute('aria-expanded', String(on)); }
+  menu(on) { this.hud.classList.toggle('open', on); this.dots.setAttribute('aria-expanded', String(on)); }
   // from a button or from the link …/#match
   open() {
     const d = this.drive?.(); if (d?.on) d.stop();

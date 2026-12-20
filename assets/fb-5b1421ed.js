@@ -24,6 +24,19 @@ function row(p) {
 }
 const one = (url, w, en) => `https://www.facebook.com/plugins/post.php?${new URLSearchParams({ href: url, show_text: 'true', width: w, locale: en ? 'en_GB' : 'el_GR' })}`;
 export const Fb = {
+  // talking to people: who only says hello in passing brings a small button; the whole box opens when it is pressed, or the person is
+  chat(X, meet, reply, end, bye) {
+    const bar = meet.bar, row = bar.querySelector('.row'), send = row.querySelector('button'); let asked = false, mates = []; // who stands with them waits too
+    const open = X('button', { type: 'button', class: 'open', onclick: () => { bar.classList.remove('small'); meet.wait(25); if (matchMedia('(pointer:fine)').matches) meet.box.focus(); } }, reply);
+    bar.prepend(open);
+    // they stay for as long as the box is open, and leave when the talk is ended
+    bar.append(X('button', { type: 'button', class: 'end', onclick: () => { const p = meet.partner; meet.plan = []; meet.part(); if (p) { meet.people.hold(p.id, 1.8); meet.line(p, bye, 2.2); } } }, end));
+    const update = meet.update; meet.update = function () { const p = this.partner; if (p) { if (!bar.classList.contains('small')) this.wait(5); for (const id of mates) this.people.hold(id, 2); this.people.touched.length = 0; } update.call(this); };
+    send.title = send.textContent; send.setAttribute('aria-label', send.textContent); send.textContent = '➤';
+    const listen = meet.listen, click = meet.click;
+    meet.listen = function (p, t) { const same = this.partner?.id === p.id; if (!same) mates = this.people.met.filter(q => q.id !== p.id && Math.hypot(q.x - p.x, q.z - p.z) < 2.2).map(q => q.id); listen.call(this, p, t); if (asked) bar.classList.remove('small'); else if (!same) bar.classList.add('small'); };
+    meet.click = function (x, y) { asked = true; try { return click.call(this, x, y); } finally { asked = false; } };
+  },
   // the news panel is pulled taller or shorter: up from its head on a phone, where it stands at the bottom, down from its lower edge on a wide screen
   pull(X, app) {
     const box = app.root.querySelector('.feedbox'), head = box.querySelector('.feedhead'), grip = X('div', { class: 'grip', 'aria-hidden': 'true' }); box.append(grip);
