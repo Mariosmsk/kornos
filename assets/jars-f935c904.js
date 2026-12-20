@@ -152,7 +152,7 @@ export class Jars {
     else if (!en.rig.walk) { const at = drive.lane(this.home.x, this.home.z, this.home.az); en.rig.goal.dist > 900 && at ? walk.start(at.x, at.z, at.az) : walk.start(); }
   }
   leave() { this.keep(); this.on = this.drive.free = false; this.hud.hidden = true; document.body.classList.remove('kzplay', 'kznew'); this.drive.unfold(false); for (const j of this.pool) j.visible = false; if (this.pin) this.pin.style.display = 'none';
-    if (this.race) { const bots = this.race.bots; this.race = null; this.st = this.own ?? null; this.own = null; this.board.textContent = ''; bots ? this.mp.rivals.stop() : this.mp.send({ t: 'leave' }); }
+    if (this.race) { const bots = this.race.bots; this.race.time = this.st?.time ?? 0; this.race = null; this.st = this.own ?? null; this.own = null; this.board.textContent = ''; bots ? this.mp.rivals.stop() : this.mp.send({ t: 'leave' }); }
   }
   quit() { if (this.race) return this.finish(); this.leave(); this.say(this.Y('You left the game. Your jars are kept.')); }
   finish() { const race = this.race; this.leave(); if (race) return this.mp.result(race); this.found ? this.certificate() : this.menu(); }
@@ -307,18 +307,21 @@ export class Jars {
   }
 
   // --- the certificate, a picture drawn here and saved on the visitor's own device
-  certificate() {
+  // a game won against the others or the bot: who, and by how much
+  victory(won) { this.certificate(won); }
+  certificate(won = null) {
+    this.won = won;
     const { X } = this, paper = X('canvas', { class: 'kzpaper', width: 1600, height: 1130, role: 'img', 'aria-label': 'Certificate' });
     const all = this.done;
     const box = X('input', { type: 'text', maxLength: 40, value: this.name, placeholder: 'Your name', 'aria-label': 'Your name', autocomplete: 'off',
       oninput: () => { this.name = box.value.trim(); try { localStorage.setItem(KEY + '.name', this.name); } catch {} this.paint(paper); } });
     const sheet = this.sheet(), note = X('div', { class: 'note', role: 'status' });
-    this.show(X('h2', {}, all ? 'Well done! You found all the jars!' : 'Your certificate'), box, paper,
+    this.show(X('h2', {}, won ? this.mp.t(won.tie ? 'Πρώτη θέση! Το πιστοποιητικό σου' : 'Νίκησες! Το πιστοποιητικό σου', won.tie ? 'First place! Your certificate' : 'You won! Your certificate') : all ? 'Well done! You found all the jars!' : 'Your certificate'), box, paper,
       sheet ? null : X('div', { class: 'nets' }, X('span', {}, 'Share:'), ...Object.keys(NETS).map(n => X('button', { onclick: () => this.post(n, paper, note) }, n)), X('small', { class: 'dim' }, 'On Facebook and LinkedIn the certificate gets a public link.')), note,
       X('div', { class: 'acts2' }, sheet ? X('button', { class: 'pri', onclick: () => this.share(paper, note) }, 'Share') : null,
         X('button', { class: sheet ? '' : 'pri', onclick: () => this.save(paper) }, 'Download'),
-        all ? X('button', { onclick: () => this.fresh() }, 'Play again') : X('button', { onclick: () => this.play() }, 'Continue the game'),
-        all ? null : X('button', { onclick: () => this.again() }, 'New game')));
+        won ? null : all ? X('button', { onclick: () => this.fresh() }, 'Play again') : X('button', { onclick: () => this.play() }, 'Continue the game'),
+        won || all ? null : X('button', { onclick: () => this.again() }, 'New game')));
     this.paint(paper); document.fonts?.ready.then(() => this.paint(paper));
   }
   paint(cv) {
@@ -332,8 +335,9 @@ export class Jars {
     c.strokeStyle = clay; c.lineWidth = 14; c.strokeRect(38, 38, W - 76, H - 76); c.lineWidth = 3; c.strokeRect(62, 62, W - 124, H - 124);
     const jar = (x, y, k, a = 1) => { c.save(); c.globalAlpha = a; c.translate(x, y); c.scale(k, k); c.fillStyle = clay; c.fill(new Path2D(JAR)); c.restore(); };
     jar(W / 2 - 54, 100, 4); jar(110, H - 250, 4.5, .16); jar(W - 232, H - 250, 4.5, .16);
-    line(this.Y('Certificate'), 320, 84, 700, clay); line(this.Y('Kouza Hunt in Kornos'), 378, 34);
+    line(this.won ? this.mp.t('Πιστοποιητικό νίκης', 'Certificate of victory') : this.Y('Certificate'), 320, 84, 700, clay); line(this.Y('Kouza Hunt in Kornos'), 378, 34);
     line(this.name || '……………………………', 500, 68, 700);
+    if (this.won) return this.winner(c, W, line, jar, clay);
     const { car = 0, foot = 0, time, aided } = this.st, n = aided.length;
     line(this.done ? this.t('found all {} little jars', TOTAL) : this.t('found {} of the {} little jars', this.found, TOTAL), 600, 50, 700);
     if (car || foot) line(!foot ? this.Y('all by car') : !car ? this.Y('all on foot') : this.t('{} on foot and {} by car', foot, car), 654, 34);
@@ -345,7 +349,18 @@ export class Jars {
     // the picture is made ready now: a phone opens its share sheet only straight after the tap
     const mine = this.drawn = {}; cv.toBlob(b => { if (b && this.drawn === mine) this.file = new File([b], this.title(), { type: 'image/png' }); }, 'image/png');
   }
-  title() { return `kornos-kynigi-kouzas-${this.found}.png`; }
+  winner(c, W, line, jar, clay) {
+    const { rows, tie, time, level } = this.won, t = (el, en) => this.mp.t(el, en), [me, ...rest] = rows, LV = { easy: ['εύκολο', 'easy'], normal: ['κανονικό', 'normal'], hard: ['δύσκολο', 'hard'] }[level];
+    line(tie ? t('μοιράστηκε την πρώτη θέση στο Κυνήγι Κούζας', 'shared first place in the Kouza Hunt') : t('νίκησε στο Κυνήγι Κούζας', 'won the Kouza Hunt'), 600, 50, 700);
+    line(t('απέναντι σε: ', 'against: ') + rest.map(r => r[0]).join(', ') + (LV ? ` (${t(...LV)})` : ''), 654, 34);
+    line(t('Σκορ: ', 'Score: ') + [me, ...rest].map(r => r[1]).join(' – ') + ' · ' + this.t('Time: {}', clock(time || 0)), 722, 46, 700);
+    line(t(`βρήκε τα ${me[1]} από τα ${TOTAL} κουζάκια`, `found ${me[1]} of the ${TOTAL} little jars`), 786, 42, 700, clay);
+    for (let i = 0; i < TOTAL; i++) jar(W / 2 - TOTAL * 37 + i * 74 + 10, 832, 2, i < me[1] ? 1 : .2);
+    line(new Date().toLocaleDateString(this.lang, { day: 'numeric', month: 'long', year: 'numeric' }), 962, 30);
+    line('mariosmsk.github.io/kornos', 1014, 28, 600, clay);
+    const mine = this.drawn = {}; c.canvas.toBlob(b => { if (b && this.drawn === mine) this.file = new File([b], this.title(), { type: 'image/png' }); }, 'image/png');
+  }
+  title() { return this.won ? `kornos-niki-kouzas-${this.won.rows[0][1]}.png` : `kornos-kynigi-kouzas-${this.found}.png`; }
   // phones hand the picture to any app of theirs
   sheet() { try { return matchMedia('(pointer: coarse)').matches && !!navigator.canShare?.({ files: [new File(['x'], 'x.png', { type: 'image/png' })] }); } catch { return false; } }
   async share(cv, note) {
