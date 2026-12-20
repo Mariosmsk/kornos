@@ -26,7 +26,8 @@ export class Play {
     addEventListener('pointerdown', e => { if (!this.bar.contains(e.target)) this.unfold(false); }, true);
     this.tags = X('div', { class: 'kzpins mptags', 'aria-hidden': 'true' });
     document.getElementById('ui').prepend(this.tags); document.getElementById('ui').append(this.bar);
-    const extra = people.extra; people.extra = near => { extra?.(near); this.walkers(near); };
+    people.guests = near => { this.walkers(near); this.myself(); };
+    this.camera();
     this.drive.struck = (n, x, z) => { this.state(); this.send({ t: 'hit', n, x: Math.round(x * 100) / 100, z: Math.round(z * 100) / 100 }); };
     this.drive.honked = () => this.send({ t: 'horn' });
     cars.guests = (near, low) => this.drivers(near, low);
@@ -53,7 +54,7 @@ export class Play {
   heard(n, i) {
     const text = this.phrase(i); if (!text) return; // a newer page than this one
     const p = this.others.get(n); if (p) p.words = { text, end: performance.now() + SHOWN };
-    if (p && i === WAVE) this.people.wave.set(IDS + n, this.U.uTime.value + 4);
+    if (i === WAVE) this.people.wave.set(IDS + n, this.U.uTime.value + 4);
     const line = this.X('p', {}, this.X('b', {}, this.name(n) + ':'), ' ' + text);
     this.log.append(line); while (this.log.children.length > 3) this.log.firstChild.remove();
     setTimeout(() => line.remove(), SHOWN); if (p) this.sound.blip(620, 880, .09, .07, 0, 'sine');
@@ -184,12 +185,39 @@ export class Play {
     for (const p of this.others.values()) {
       if (p.m !== 1 || p.x === undefined || Math.hypot(p.x - near.x, p.z - near.z) > 400) continue;
       const a = p.az * RAD; people.floor = this.floor(p.x, p.z, p.y, Math.sin(a), -Math.cos(a));
-      people.kit = [rgb(hue(p.n), .8, .6).map(v => v ** 2.2), [.04, .05, .09], 0];
+      people.kit = this.kit(p.n);
       people.put(p.x, p.z, a, p.sp > 6 ? 1.4 : p.sp > .3 ? 1 : 0, p.ph, false, IDS + p.n, false);
     }
     people.off = off; people.kit = kit; people.floor = floor;
     [people.met.length, people.all.length, people.touched.length] = most; // they are no villagers: no invented talk with them
   }
+  // --- on foot, seen from behind like the car: the button Camera, or C
+  camera() {
+    const { en, walk, X } = this, rig = en.rig, next = () => { this.back = !this.back; this.reach = .6; put('walkcam', this.back ? '1' : '0'); };
+    this.back = get('walkcam') === '1'; this.nextCamera = next;
+    walk.el.querySelector('.see').prepend(X('button', { type: 'button', class: 'walkcam', title: 'C', onclick: e => { e.currentTarget.blur(); next(); } }, 'Camera'));
+    addEventListener('keydown', e => { if (e.key.toLowerCase() === 'c' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && rig.walk && !rig.walk.car && !e.target.closest?.('input,textarea')) next(); });
+    rig.behind = (w, cam, dt) => {
+      if (!this.back) return;
+      const a = w.az * RAD, sx = Math.sin(a), sz = -Math.cos(a), el = Math.max(-8, Math.min(70, 13 - w.pitch)) * RAD, far = 4.2;
+      let free = far; // nearer when a wall stands between
+      for (let d = .4; d < far; d += .2) if (rig.blocked(w.x - sx * d * Math.cos(el), w.z - sz * d * Math.cos(el)) && Math.sin(el) * d < 4) { free = Math.max(.5, d - .35); break; }
+      const r = this.reach = Math.min(free, (this.reach ?? far) + (free - (this.reach ?? far)) * (dt ? 1 - Math.exp(-dt * 5) : 1)), x = w.x - sx * r * Math.cos(el), z = w.z - sz * r * Math.cos(el);
+      cam.position.set(x, Math.max(w.eye + .1 + r * Math.sin(el), rig.h(x, z) + .4), z); cam.lookAt(w.x + sx * 1.5, w.eye - .45 - Math.tan(Math.max(0, w.pitch) * -RAD) * 1.5, w.z + sz * 1.5);
+    };
+  }
+  myself() {
+    const { people } = this, w = this.en.rig.walk, m = this.mine ??= { ph: 0, sp: 0 }, now = performance.now(), dt = Math.max(1, now - (m.at ?? now)) / 1e3; m.at = now;
+    if (!w || w.car) { m.x = undefined; return; }
+    const go = m.x === undefined ? 0 : Math.hypot(w.x - m.x, w.z - m.z); m.x = w.x; m.z = w.z;
+    m.sp += (Math.min(20, go / dt) - m.sp) * Math.min(1, dt * 10); if (go < 5) m.ph += go * (m.sp > 6 ? 2.2 : 3.6);
+    if (!this.back || this.reach < 1.1) return; // too near a wall: from the eyes again
+    const { me, wide, kit, floor, off } = people, all = people.all.length;
+    people.me = people.off = null; people.wide = []; people.floor = w.eye - 1.73; people.kit = this.kit(this.n);
+    people.put(w.x, w.z, w.az * RAD, m.sp > 6 ? 1.4 : m.sp > .3 ? 1 : 0, m.ph, false, IDS + this.n, false);
+    Object.assign(people, { me, wide, kit, floor, off }); people.all.length = all;
+  }
+  kit(n) { return [rgb(hue(n), .8, .6).map(v => v ** 2.2), [.04, .05, .09], 0]; }
   drivers(near, low) {
     const { cars } = this;
     for (const p of this.others.values()) {

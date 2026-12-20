@@ -31,7 +31,8 @@ export class Jars {
     this.more = X('button', { class: 'more', 'aria-label': 'Options', 'aria-expanded': 'false', onclick: () => { this.unfold(this.fold.hidden); this.more.blur(); } }, X('i', { 'aria-hidden': 'true' }, '▾'));
     this.ask = X('button', { class: 'ask1', title: 'Show me the way', onclick: () => { this.help(); this.ask.blur(); } }, 'Help');
     this.swap = X('button', { onclick: () => { this.move(this.drive.on ? 'foot' : 'car'); this.unfold(false); } });
-    this.aid = X('div', { class: 'ends' }, X('button', { onclick: () => this.other() }, 'Another one'), this.swap,
+    this.eye = X('button', { onclick: () => { this.mp.nextCamera(); this.eye.blur(); } }, 'Camera');
+    this.aid = X('div', { class: 'ends' }, X('button', { onclick: () => this.other() }, 'Another one'), this.swap, this.eye,
       X('button', { onclick: () => { this.unfold(false); this.drive.on ? this.drive.stop() : this.walk.stop(); } }, 'From above'));
     this.board = X('p', { class: 'board' });
     this.fold = X('div', { class: 'fold-in', hidden: true }, this.aid, X('div', { class: 'ends' }, this.time, X('button', { class: 'end', onclick: () => this.finish() }, 'End game')));
@@ -250,7 +251,7 @@ export class Jars {
     this.tick();
     const w = this.en.rig.walk, car = this.drive.on, g = w ?? this.en.rig.goal, got = new Set(this.st.got);
     this.go.hidden = !!w;
-    this.aid.hidden = !w;
+    this.aid.hidden = !w; this.eye.hidden = car;
     if (this.was !== car) { this.was = car; this.swap.textContent = this.Y(car ? 'On foot' : 'By car'); }
     const left = [];
     for (let i = 0; i < this.spots.length; i++) {
