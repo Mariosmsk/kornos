@@ -4,6 +4,7 @@ const KEY = 'kouzakia', SAVE = KEY + '.v2', TOTAL = 10, RAD = Math.PI / 180, SEE
 const CENTRE = 350, REACH = 1050, NEAR = 6; // metres from the old church; NEAR of the jars stand in the centre, the others further out
 const BY = 65, GAP = 45; // a jar is at most so far from its place, and at least so far from the next jar
 const DULL = /^(Ανακύκλωση|Πάρκινγκ|Πόσιμο|Διαμέρισμα)/; // no one would name these to show the way
+const LEVELS = ['easy', 'normal', 'hard'];
 const FOOT = 2.6, CAR = 3.4; // metres within which a jar is picked up
 // where the picture can be posted from a computer: it is pasted or added there, as these pages take no picture from another site
 const NETS = { Facebook: 'https://www.facebook.com/', LinkedIn: 'https://www.linkedin.com/feed/?shareActive=true', Instagram: 'https://www.instagram.com/' };
@@ -20,7 +21,7 @@ export class Jars {
   constructor(o) {
     Object.assign(this, o); // en, walk, drive, sound, model, X, Y, say, home, lang, quiet, street, places
     const { X } = this;
-    try { const s = JSON.parse(localStorage.getItem(SAVE) ?? 'null'); if (s?.spots?.length === TOTAL && Array.isArray(s.got) && Array.isArray(s.aided)) this.st = s; localStorage.removeItem(KEY); this.name = localStorage.getItem(KEY + '.name') ?? ''; } catch {}
+    try { const s = JSON.parse(localStorage.getItem(SAVE) ?? 'null'); if (s?.spots?.length === TOTAL && Array.isArray(s.got) && Array.isArray(s.aided)) this.st = s; localStorage.removeItem(KEY); this.name = localStorage.getItem(KEY + '.name') ?? ''; this.level = localStorage.getItem(KEY + '.level') ?? 'normal'; } catch {}
     this.arrow = X('span', { class: 'arrow', 'aria-hidden': 'true' }, '➤');
     this.count = X('span', { class: 'n' }); this.time = X('span', { class: 'time' }); this.far = X('span', { class: 'far' });
     this.bar = X('i');
@@ -58,30 +59,39 @@ export class Jars {
 
   // --- cards
   show(...parts) {
+    this.listing = false;
     this.card.replaceChildren(this.X('button', { class: 'x', 'aria-label': 'Close', onclick: () => this.shut() }, '×'), ...parts.filter(Boolean));
     this.card.classList.remove('dressing'); this.card.hidden = false; this.card.scrollTop = 0; document.body.classList.add('kzopen');
     for (const k of ['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' ']) this.en.rig.press(k, false);
     this.card.querySelector('.pri')?.focus({ preventScroll: true });
   }
-  shut() { this.card.hidden = true; document.body.classList.remove('kzopen'); }
+  shut() { this.listing = false; this.card.hidden = true; document.body.classList.remove('kzopen'); }
   toggle() { this.card.hidden ? this.menu() : this.shut(); }
   menu() {
     const { X } = this;
     this.quiet?.();
     if (this.race) return this.mp.card();
     if (this.done) return this.certificate();
-    const t = (el, en) => this.mp.t(el, en), many = this.mp.racing, all = this.along ?? many > 0;
-    const pick = (on, name) => X('button', { type: 'button', 'aria-pressed': String(all === on), onclick: () => { this.along = on; this.menu(); } }, name);
-    const go = way => X('button', { class: 'pri', onclick: () => all ? this.mp.ask(way) : this.play(way) }, way === 'car' ? 'By car' : 'On foot');
+    const t = (el, en) => this.mp.t(el, en), many = this.mp.racing, near = this.mp.count, mode = this.along ?? (many > 0 ? 'others' : 'alone'), all = mode === 'others', level = LEVELS.includes(this.level) ? this.level : 'normal';
+    const pick = (on, name) => X('button', { type: 'button', 'aria-pressed': String(mode === on), onclick: () => { this.along = on; this.menu(); } }, name);
+    const go = way => X('button', { class: 'pri', onclick: () => all ? this.mp.ask(way) : mode === 'bot' ? this.versus(way, level) : this.play(way) }, way === 'car' ? 'By car' : 'On foot');
+    const hard = (k, name) => X('button', { type: 'button', 'aria-pressed': String(level === k), onclick: () => { this.level = k; try { localStorage.setItem(KEY + '.level', k); } catch {} this.menu(); } }, name);
     this.show(X('div', { class: 'kzhead' }, X('span', { class: 'kzjar' }), X('div', {}, X('h2', {}, 'Kouza Hunt'), X('p', {}, this.t('{} clay jars, hidden in the village', TOTAL)))),
-      X('div', { class: 'kzseg', role: 'group' }, pick(false, t('Μόνος', 'Alone')), pick(true, t('Με άλλους', 'With others') + (many ? ` · ${many}` : ''))),
-      ...all ? [X('p', { class: 'kzsay' }, t('Ίδια κουζάκια για όλους. Όποιος φτάσει πρώτος, το παίρνει.', 'The same jars for everyone. Whoever gets there first takes it.')),
+      X('div', { class: 'kzseg', role: 'group' }, pick('alone', t('Μόνος', 'Alone')), pick('others', t('Με άλλους', 'With others') + (many ? ` · ${many}` : '')), pick('bot', t('Με bot', 'With a bot'))),
+      ...mode === 'bot' ? [X('p', { class: 'kzsay' }, t('Ένα bot του υπολογιστή 🤖 ψάχνει τα ίδια κουζάκια. Όποιος φτάσει πρώτος, το παίρνει. Δεν παίρνεις πιστοποιητικό.', 'A computer bot 🤖 hunts the same jars. Whoever gets there first takes it. No certificate in this game.')),
+        X('div', { class: 'kzseg', role: 'group', 'aria-label': t('Δυσκολία', 'Difficulty') }, hard('easy', t('Εύκολο', 'Easy')), hard('normal', t('Κανονικό', 'Normal')), hard('hard', t('Δύσκολο', 'Hard')))]
+      : all ? [X('p', { class: 'kzsay' }, t('Ίδια κουζάκια για όλους. Όποιος φτάσει πρώτος, το παίρνει.', 'The same jars for everyone. Whoever gets there first takes it.')),
         X('p', { class: 'kzsay' + (many ? ' now' : '') }, many ? t(`Παίζουν τώρα: ${many}. Μπες κι εσύ!`, `Playing now: ${many}. Join them!`) : t('Ξεκίνα εσύ, και οι άλλοι μπαίνουν όποτε θέλουν.', 'Start it, and others can join at any time.'))]
+      : near ? [X('p', { class: 'kzsay now' }, near === 1 ? t('Είναι 1 ακόμη παίκτης στο χωριό. Για να παίξετε μαζί, διάλεξε «Με άλλους»: στο «Μόνος» ο καθένας έχει τα δικά του κουζάκια.', 'There is 1 more player in the village. To play together, choose «With others»: with «Alone» each has their own jars.') : t(`Είναι ${near} ακόμη παίκτες στο χωριό. Για να παίξετε μαζί, διάλεξε «Με άλλους»: στο «Μόνος» ο καθένας έχει τα δικά του κουζάκια.`, `There are ${near} more players in the village. To play together, choose «With others»: with «Alone» each has their own jars.`)),
+        ...this.found ? [X('div', { class: 'kzsofar' }, X('span', {}, t('Βρήκες', 'Found')), X('b', {}, `${this.found} / ${TOTAL}`)), X('div', { class: 'kzbar' }, X('i', { style: `width:${this.found / TOTAL * 100}%` }))] : []]
       : this.found ? [X('div', { class: 'kzsofar' }, X('span', {}, t('Βρήκες', 'Found')), X('b', {}, `${this.found} / ${TOTAL}`)), X('div', { class: 'kzbar' }, X('i', { style: `width:${this.found / TOTAL * 100}%` }))]
       : [X('ol', { class: 'steps' }, X('li', {}, 'Read the clue: a place nearby and the street.'), X('li', {}, 'Go there and find the jar.'), X('li', {}, 'Stuck? Help shows an arrow. Your certificate counts it.'))],
       X('div', { class: 'acts2' }, go('foot'), go('car')),
-      !all && this.found ? X('div', { class: 'links' }, X('button', { onclick: () => this.certificate() }, 'Certificate'), X('button', { onclick: () => this.again() }, 'New game')) : null);
+      mode === 'alone' && this.found ? X('div', { class: 'links' }, X('button', { onclick: () => this.certificate() }, 'Certificate'), X('button', { onclick: () => this.again() }, 'New game')) : null);
+    this.listing = true;
   }
+  // the menu again, when the number of those who hunt together changes while it is open
+  recount() { if (this.listing && !this.card.hidden && this.along == null) this.menu(); }
   fresh() { this.leave(); this.st = null; this.keep(); this.menu(); }
   again() {
     const { X } = this;
@@ -109,6 +119,16 @@ export class Jars {
     this.st = { spots: round.spots, got: round.got.flatMap((n, i) => n ? [i] : []), aided: same ? old.aided : [], time: same ? old.time : 0, car: 0, foot: 0 };
     this.play(way);
   }
+  // against the bot (play.js: Rivals): the same as with the others, but on this page only; nothing of it is kept
+  versus(way, level) {
+    const spots = this.hide();
+    if (!spots) return this.say(this.Y('The roads are still loading. Try again in a moment.'));
+    if (this.race) this.leave();
+    this.keep(); this.own = this.st;
+    this.race = { id: 'bot', bots: level, me: -1, got: Array(TOTAL).fill(0) };
+    this.st = { spots, got: [], aided: [], time: 0, car: 0, foot: 0 };
+    this.play(way); this.mp.rivals.start(this.race, spots, level);
+  }
   taken(i, mine) {
     if (!this.st.got.includes(i)) this.st.got.push(i);
     if (mine) { this.sound.chime(1); this.hud.classList.remove('hit'); void this.hud.offsetWidth; this.hud.classList.add('hit'); } else this.sound.blip(330, 250, .18, .08, 0, 'triangle');
@@ -132,7 +152,7 @@ export class Jars {
     else if (!en.rig.walk) { const at = drive.lane(this.home.x, this.home.z, this.home.az); en.rig.goal.dist > 900 && at ? walk.start(at.x, at.z, at.az) : walk.start(); }
   }
   leave() { this.keep(); this.on = this.drive.free = false; this.hud.hidden = true; document.body.classList.remove('kzplay', 'kznew'); this.drive.unfold(false); for (const j of this.pool) j.visible = false; if (this.pin) this.pin.style.display = 'none';
-    if (this.race) { this.race = null; this.st = this.own ?? null; this.own = null; this.board.textContent = ''; this.mp.send({ t: 'leave' }); }
+    if (this.race) { const bots = this.race.bots; this.race = null; this.st = this.own ?? null; this.own = null; this.board.textContent = ''; bots ? this.mp.rivals.stop() : this.mp.send({ t: 'leave' }); }
   }
   quit() { if (this.race) return this.finish(); this.leave(); this.say(this.Y('You left the game. Your jars are kept.')); }
   finish() { const race = this.race; this.leave(); if (race) return this.mp.result(race); this.found ? this.certificate() : this.menu(); }
@@ -188,7 +208,7 @@ export class Jars {
     if (this.pinm.textContent !== s) this.pinm.textContent = s;
   }
   pick(i) {
-    if (this.race) return this.mp.claim(i);
+    if (this.race) return this.race.bots ? this.mp.rivals.take(i, this.race.me) : this.mp.claim(i);
     const s = this.st;
     const how = this.drive.on ? 'car' : 'foot';
     s[how] = (s[how] || 0) + 1; s.got.push(i); this.keep(); this.sound.chime(1); this.hud.classList.remove('hit'); void this.hud.offsetWidth; this.hud.classList.add('hit');
