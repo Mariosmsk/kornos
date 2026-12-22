@@ -27,6 +27,10 @@ async function tell(method, body) {
   return r;
 }
 
+// the name of the main file changes with every new edition of the map
+const MAIN = /assets\/index-[0-9a-f]{8}\.js/, mine = MAIN.exec(document.querySelector('script[type=module][src]')?.src ?? '')?.[0];
+let checked = Date.now(), later = '';
+
 export const Pwa = {
   want: { weather: true, fire: true, air: false, ...get('want', {}) },
   // the address of this phone, and the language it was told
@@ -36,6 +40,7 @@ export const Pwa = {
   air() { return !this.on || this.want.air; },
   async start(a) {
     app = a; this.badge();
+    document.addEventListener('visibilitychange', () => this.fresh()); setInterval(() => this.fresh(), 6e5);
     const here = new URL(location.href), wanted = here.searchParams.get('open');
     if (wanted) { here.searchParams.delete('open'); const title = here.searchParams.get('title'), told = +here.searchParams.get('told'); here.searchParams.delete('title'); here.searchParams.delete('told'); history.replaceState(null, '', here); this.show(wanted, title, told); }
     if (!('serviceWorker' in navigator)) return;
@@ -79,6 +84,24 @@ export const Pwa = {
     const no = el('button', 'no', '×'), box = el('div', 'hu asis', el('div', 'go', el('i', '', '✈'), el('span', '', el('b', '', a), el('em', '', b))), no);
     no.setAttribute('aria-label', en ? 'Close' : 'Κλείσιμο'); no.onclick = () => box.remove();
     app.headsUp.box.replaceChildren(box); setTimeout(() => box.remove(), 4e4);
+  },
+  // a map that stayed open, or slept in the background: is there a newer one? Not more often than every 10 minutes
+  async fresh() {
+    if (!mine || document.hidden || Date.now() - checked < 59e4) return;
+    checked = Date.now();
+    try {
+      const r = await fetch('./', { cache: 'no-store', signal: AbortSignal.timeout(15000) }), now = r.ok && MAIN.exec(await r.text())?.[0];
+      if (now && now !== mine && now !== later) this.renew(now);
+    } catch { /* no network: the next time */ }
+  },
+  // it never loads again by itself: they may be driving or looking for jars
+  renew(now) {
+    const en = lang() === 'en', el = (t, c, ...k) => { const n = document.createElement(t); if (c) n.className = c; n.append(...k); return n; };
+    const go = el('button', 'go', el('i', '', '↻'), el('span', '', el('b', '', en ? 'There is a new version of the map' : 'Υπάρχει νέα έκδοση του χάρτη'), el('em', '', en ? 'Tap to update' : 'Πάτησε για ενημέρωση')));
+    const no = el('button', 'no', '×'), box = el('div', 'hu asis', go, no);
+    go.type = no.type = 'button'; go.onclick = () => location.reload();
+    no.setAttribute('aria-label', en ? 'Close' : 'Κλείσιμο'); no.onclick = () => { later = now; box.remove(); };
+    app.headsUp.box.replaceChildren(box);
   },
   async join() {
     const r = await navigator.serviceWorker.ready;
