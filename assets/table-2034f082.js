@@ -93,7 +93,7 @@ export class Table {
     if (now > this.due) {
       this.due = now + 200; const c = w && !w.car && !s ? this.chair(w) : null;
       this.bar.hidden = !s && !c && !mp.rooms?.near && !mp.rooms?.room; this.sitB.hidden = !!s || !c; this.orderB.hidden = this.upB.hidden = !s;
-      if (c) { const text = `${mp.t('Κάθισε', 'Sit down')} · ${this.Y(c.name)}`; if (this.sitB.textContent !== text) this.sitB.textContent = text; }
+      if (c) { const text = `${mp.t('Κάθισε', 'Sit down')} · ${this.Y(c.name)}`; if (this.sitB.title !== text) { this.sitB.title = text; this.sitB.setAttribute('aria-label', text); this.sitB.textContent = '🪑 ' + mp.t('Κάθισε', 'Sit down'); } }
     }
   }
 

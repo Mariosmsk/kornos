@@ -122,8 +122,8 @@ export class Inside {
     Object.assign(this, o); // en, U, people, walk, table, mp, X, Y, md, pd, Mesh, Geo, Attr, Mat, Tex, srgb, load
     const { X, mp, en, walk, people } = this, rig = en.rig; mp.rooms = this;
     this.inB = X('button', { type: 'button', class: 'pri', hidden: true, onclick: () => { this.inB.blur(); this.enter(this.near); } });
-    this.askB = X('button', { type: 'button', class: 'pri', hidden: true, onclick: () => { this.askB.blur(); this.list.hidden = !this.list.hidden; } }, mp.t('Τι θα πάρεις;', 'What would you like?'));
-    this.outB = X('button', { type: 'button', hidden: true, onclick: () => this.leave() }, mp.t('Βγες έξω', 'Go out'));
+    this.askB = X('button', { type: 'button', class: 'pri', hidden: true, onclick: () => { this.askB.blur(); this.list.hidden = !this.list.hidden; } }, '🛒 ' + mp.t('Τι θα πάρεις;', 'What would you like?'));
+    this.outB = X('button', { type: 'button', hidden: true, onclick: () => this.leave() }, '🚪 ' + mp.t('Βγες έξω', 'Go out'));
     this.card = X('div'); this.list = X('div', { class: 'mppick', hidden: true }, this.card);
     this.table.bar.append(this.inB, this.askB, this.outB, this.list);
     // the room has its own floor and walls
@@ -196,7 +196,7 @@ export class Inside {
     if (w && !w.car && !r && !w.sit && en.city.heightData) { let best = REACH; for (const p of this.rooms) { const d = Math.hypot(p.x - w.x, p.z - w.z); if (d < best) { best = d; this.near = p; } } }
     const at = !!r?.shop && w.z - r.z < -r.d / 2 + 3.9; if (!at) this.list.hidden = true;
     this.inB.hidden = !this.near; this.askB.hidden = !at; this.outB.hidden = !r || !!w.sit;
-    if (this.near) { const text = `${mp.t('Μπες μέσα', 'Go in')} · ${this.Y(this.near.name)}`; if (this.inB.textContent !== text) this.inB.textContent = text; }
+    if (this.near) { const text = `${mp.t('Μπες μέσα', 'Go in')} · ${this.Y(this.near.name)}`; if (this.inB.title !== text) { this.inB.title = text; this.inB.setAttribute('aria-label', text); this.inB.textContent = '🚪 ' + mp.t('Μπες μέσα', 'Go in'); } }
   }
   // who else is there: somebody at the counter, and the regulars at some tables as the hour has it
   folk() {
