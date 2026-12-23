@@ -42,9 +42,9 @@ export const Pwa = {
     app = a; this.badge();
     document.addEventListener('visibilitychange', () => this.fresh()); setInterval(() => this.fresh(), 6e5);
     const here = new URL(location.href), wanted = here.searchParams.get('open');
-    if (wanted) { here.searchParams.delete('open'); const title = here.searchParams.get('title'), told = +here.searchParams.get('told'); here.searchParams.delete('title'); here.searchParams.delete('told'); history.replaceState(null, '', here); this.show(wanted, title, told); }
+    if (wanted) { here.searchParams.delete('open'); const title = here.searchParams.get('title'), told = +here.searchParams.get('told'), spot = here.searchParams.get('spot'); here.searchParams.delete('spot'); here.searchParams.delete('title'); here.searchParams.delete('told'); history.replaceState(null, '', here); this.show(wanted, title, told, spot); }
     if (!('serviceWorker' in navigator)) return;
-    navigator.serviceWorker.addEventListener('message', e => { if (e.data?.open) this.show(e.data.open, e.data.title, e.data.told); });
+    navigator.serviceWorker.addEventListener('message', e => { if (e.data?.open) this.show(e.data.open, e.data.title, e.data.told, e.data.spot); });
     try {
       const r = await navigator.serviceWorker.register('./sw.js');
       // browsers change the address now and then
@@ -52,8 +52,8 @@ export const Pwa = {
     } catch { /* the next visit tries again */ }
   },
   // what a message was about. The map may still be loading, or have slept in the background with old positions: wait for new ones
-  async show(id, title, told) {
-    const turn = ++looking, sel = app.sel, air = id.startsWith('aircraft:');
+  async show(id, title, told, spot) {
+    let since = 0; const turn = ++looking, sel = app.sel, air = id.startsWith('aircraft:');
     for (let end = Date.now() + 3e4; Date.now() < end; await new Promise(r => setTimeout(r, 300))) {
       if (turn !== looking || app.sel !== sel) return; // another message, or they chose something themselves
       if (document.querySelector('.boot:not(.out)')) { end = Date.now() + 3e4; continue; }
@@ -66,6 +66,13 @@ export const Pwa = {
         return;
       }
       if (app.live.events.has(id)) return app.select({ t: 'event', id }, true);
+      // a fire that is not in the list any more, or not yet: the message itself says where it was
+      const at = /^firms:/.test(id) && /^\d+(\.\d+)?,\d+(\.\d+)?$/.test(spot ?? '') ? spot.split(',').map(Number) : null;
+      if (at && Date.now() - (since ||= Date.now()) > 8e3) {
+        const t = told || Date.now(), here = at[0] > 34.8417 && at[0] < 35.0035 && at[1] > 33.2944 && at[1] < 33.4916;
+        app.live.events.set(id, { id, kind: 'wildfire', source: 'firms', basis: 'observed', title: (title || (lang() === 'en' ? 'Possible fire' : 'Πιθανή φωτιά')).replace(/^🔥\s*/, ''), t, start: t, severity: 2, url: 'https://firms.modaps.eosdis.nasa.gov/map/', props: { at }, ...here && { lat: at[0], lon: at[1] } });
+        return app.select({ t: 'event', id }, true);
+      }
     }
     if (air) this.card(/^✈ (.{1,60}?)(?::| is over | will pass )/.exec(title ?? '')?.[1], null, told);
   },

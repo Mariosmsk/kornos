@@ -44,7 +44,13 @@ export function planes(up, now, aimed) {
 // the satellites: lightning within 20 km, and fires of the last hours. The texts of the map are Greek; only the titles are told in English
 export function events(ev, now) {
   return ev.filter(e => e.severity >= 2 && (e.expires ?? Infinity) > now && (e.kind === 'lightning' || e.kind === 'wildfire')).map(e => {
-    const fire = e.kind === 'wildfire', icon = fire ? '🔥' : '⚡';
+    const fire = e.kind === 'wildfire', icon = fire ? '🔥' : '⚡', p = e.props;
+    // where it is: about which village, and the spot itself for the map that opens
+    if (fire && p?.area && p.from) return {
+      id: e.id, kind: 'fire', until: now + 6 * 36e5, spot: p.at,
+      el: [`🔥 Πιθανή φωτιά: ${p.area.el}`, `${p.from.el}${p.near ? `, ${p.near.el}` : ''}. Πάτησε για το σημείο στον χάρτη. ${e.detail ?? ''}`],
+      en: [`🔥 Possible fire: ${p.area.en}`, `${p.from.en}${p.near ? `, ${p.near.en}` : ''}. Tap for the spot on the map. A satellite saw something very hot. It may be branches being burnt. This is not an official warning. If you see a fire, call 112 or 1407.`],
+    };
     return {
       id: e.id, kind: fire ? 'fire' : 'weather', until: now + (fire ? 6 * 36e5 : 18e5), el: [`${icon} ${e.title}`, e.detail ?? ''],
       en: fire ? [`${icon} Possible fire near Kornos`, 'A satellite saw something very hot. It may be branches being burnt. This is not an official warning. If you see a fire, call 112 or 1407.'] : [`${icon} Lightning near Kornos`, 'Seen by the Meteosat satellite, with some delay.'],

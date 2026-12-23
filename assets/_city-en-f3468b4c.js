@@ -384,6 +384,9 @@ var e=`# The map in English. Greek = English, one per line, without the full sto
 Τρουλλόροτσος = Troullorotsos rock
 Αμφιθέατρο Συνοικισμού = Synoikismos Amphitheatre
 Εκδρομικός χώρος Κόρνου = Kornos Picnic Site
+Εκπαιδευτικό Κέντρο Σώματος Προσκόπων = Cyprus Scouts Association Training Centre
+Προσκοπικό κέντρο = Scout centre
+Εκπαιδευτικό κέντρο του Σώματος Προσκόπων Κύπρου, μέσα στα πεύκα νότια του χωριού, κοντά στον Άγιο Ευφημιανό = Training centre of the Cyprus Scouts Association, among the pines south of the village, near Agios Efimianos
 Εκδρομικός χώρος Δελίκηπου = Delikipos Picnic Site
 Παλιό γεφύρι, Δελίκηπος = Old bridge, Delikipos
 Γήπεδο Κόρνου = Kornos Football Ground

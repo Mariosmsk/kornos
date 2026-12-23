@@ -67,7 +67,7 @@ export class Push extends DurableObject {
       if (this.all('SELECT 1 FROM told WHERE id = ?', n.id).length || n.kind === 'air' && left-- <= 0) continue;
       // told once and for all phones: what was not asked for now is not told later either
       this.sql.exec('INSERT INTO told VALUES (?, ?, ?, ?)', n.id, n.kind, now, now + Math.max(AGAIN[n.kind], HOUR));
-      for (const s of this.all(`SELECT endpoint, lang FROM subs WHERE ${n.kind} = 1`)) { const [title, body] = n[s.lang]; this.put(s.endpoint, { title, body, tag: n.id }, n.until); }
+      for (const s of this.all(`SELECT endpoint, lang FROM subs WHERE ${n.kind} = 1`)) { const [title, body] = n[s.lang]; this.put(s.endpoint, { title, body, tag: n.id, spot: n.spot }, n.until); }
     }
     await this.drain();
   }

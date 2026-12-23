@@ -758,6 +758,32 @@ var kilometres = (m) => {
 };
 // only a place on the map gets a mark; the rest is told in words
 var spot = (lat, lon) => inBounds(lat, lon) ? { lat, lon } : {};
+// the villages within 20 km or a little more, to tell about where something is (Wikidata, CC0), and their district: N Nicosia, L Larnaca. The map has the same list (assets/spot-*.js)
+var VILLAGES = [
+  ["Κόρνος", "Kornos", 34.922, 33.396, "L"], ["Σταυροβούνι", "Stavrovouni", 34.886, 33.436, "L"], ["Δελίκηπος", "Delikipos", 34.918, 33.362, "L"], ["Σιά", "Sia", 34.955, 33.390, "N"], ["Πυργά", "Pyrga", 34.926, 33.434, "L"],
+  ["Μοσφιλωτή", "Mosfiloti", 34.953, 33.425, "L"], ["Ψευδάς", "Psevdas", 34.945, 33.461, "L"], ["Μαθιάτης", "Mathiatis", 34.963, 33.336, "N"], ["Αλάμπρα", "Alampra", 34.993, 33.402, "N"], ["Αγία Άννα", "Agia Anna", 34.943, 33.481, "L"],
+  ["Λύμπια", "Lympia", 34.983, 33.450, "N"], ["Αγία Βαρβάρα", "Agia Varvara", 34.998, 33.369, "N"], ["Λυθροδόντας", "Lythrodontas", 34.951, 33.298, "N"], ["Αγγλισίδες", "Anglisides", 34.855, 33.456, "L"], ["Πάνω Λεύκαρα", "Pano Lefkara", 34.867, 33.307, "L"],
+  ["Κάτω Λεύκαρα", "Kato Lefkara", 34.862, 33.317, "L"], ["Μενόγια", "Menogeia", 34.844, 33.441, "L"], ["Πέρα Χωριό", "Pera Chorio", 35.013, 33.390, "N"], ["Δάλι", "Dali", 35.021, 33.421, "N"], ["Κοτσιάτης", "Kotsiatis", 35.013, 33.350, "N"],
+  ["Κοφίνου", "Kofinou", 34.824, 33.391, "L"], ["Νήσου", "Nisou", 35.022, 33.390, "N"], ["Καταλιόντας", "Kataliontas", 34.993, 33.308, "N"], ["Κάτω Δρυς", "Kato Drys", 34.851, 33.304, "L"], ["Αλεθρικό", "Alethriko", 34.861, 33.494, "L"],
+  ["Κλαυδιά", "Klavdia", 34.893, 33.515, "L"], ["Λουρουκίνα", "Louroukina", 35.012, 33.464, "N"], ["Σκαρίνου", "Skarinou", 34.819, 33.359, "L"], ["Αναφωτία", "Anafotida", 34.824, 33.464, "L"], ["Απλάντα", "Aplanta", 34.830, 33.476, "L"],
+  ["Μαργί", "Margi", 35.024, 33.326, "N"], ["Καλό Χωριό", "Kalo Chorio", 34.929, 33.536, "L"], ["Αναλιόντας", "Analiontas", 35.007, 33.291, "N"], ["Αλαμινός", "Alaminos", 34.807, 33.435, "L"], ["Άγιος Θεόδωρος", "Agios Theodoros", 34.800, 33.385, "L"],
+  ["Κιβισίλι", "Kivisili", 34.840, 33.505, "L"], ["Καπέδες", "Kapedes", 34.976, 33.253, "N"], ["Ποταμιά", "Potamia", 35.043, 33.446, "N"], ["Βάβλα", "Vavla", 34.842, 33.269, "L"], ["Χοιροκοιτία", "Choirokoitia", 34.797, 33.335, "L"],
+  ["Κόσιη", "Kosi", 34.967, 33.550, "L"], ["Βαβατσινιά", "Vavatsinia", 34.893, 33.229, "L"], ["Μαζωτός", "Mazotos", 34.804, 33.489, "L"], ["Καμπιά", "Kampia", 35.005, 33.251, "N"], ["Λάγια", "Lageia", 34.843, 33.247, "L"],
+  ["Τερσεφάνου", "Tersefanou", 34.854, 33.547, "L"], ["Πετροφάνι", "Petrofani", 35.031, 33.509, "L"], ["Λατσιά", "Latsia", 35.103, 33.378, "N"], ["Γέρι", "Geri", 35.105, 33.419, "N"], ["Τσέρι", "Tseri", 35.072, 33.323, "N"],
+  ["Άγιος Σωζόμενος", "Agios Sozomenos", 35.065, 33.439, "N"], ["Τόχνη", "Tochni", 34.781, 33.324, "L"], ["Σοφτάδες", "Softades", 34.836, 33.551, "L"], ["Πέρα", "Pera", 35.033, 33.254, "N"], ["Αραδίππου", "Aradippou", 34.948, 33.588, "L"],
+  ["Πυρόι", "Pyrogi", 35.071, 33.486, "N"], ["Δρομολαξιά", "Dromolaxia", 34.874, 33.587, "L"], ["Κίτι", "Kiti", 34.849, 33.575, "L"], ["Αβδελλερό", "Avdellero", 35.010, 33.570, "L"]
+];
+var WAYS_EN = ["north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west"];
+function area(lat, lon) {
+  const near = VILLAGES.map((v) => ({ v, m: distM(lat, lon, v[2], v[3]) })).sort((a, b) => a.m - b.m), { v, m } = near[0], home = away(lat, lon);
+  const way = (Math.round(Math.atan2((lon - v[3]) * Math.cos(lat * Math.PI / 180), lat - v[2]) / (Math.PI / 4)) + 8) % 8, k = (d) => Math.max(1, Math.round(d / 1e3));
+  return {
+    at: [+lat.toFixed(5), +lon.toFixed(5)],
+    area: v[4] === "N" ? { el: `${v[0]}, επαρχία Λευκωσίας`, en: `${v[1]}, Nicosia district` } : { el: `${v[0]}, επαρχία Λάρνακας`, en: `${v[1]}, Larnaca district` },
+    near: m < 1200 ? null : { el: `${k(m)} χλμ. ${WAYS[way]} από: ${v[0]}`, en: `${k(m)} km ${WAYS_EN[way]} of ${v[1]}` },
+    from: home.m < 1500 ? { el: "μέσα ή δίπλα στον Κόρνο", en: "in or beside Kornos" } : { el: `${k(home.m)} χλμ. ${home.way} του Κόρνου`, en: `${k(home.m)} km ${WAYS_EN[WAYS.indexOf(home.way)]} of Kornos` }
+  };
+}
 
 // Hot spots seen by the VIIRS satellites. 20 km keeps out the Vasilikos power station and cement works, which look like a fire every night.
 var FIRMS = "https://firms.modaps.eosdis.nasa.gov/data/active_fire/";
@@ -776,7 +802,7 @@ function fires(points, now) {
     else groups.push([p]);
   }
   return groups.map((g) => {
-    const first = g[0], near = g.map((p) => ({ ...p, ...away(p.lat, p.lon) })).sort((a, b) => a.m - b.m)[0], t = g.at(-1).t, age = now - t;
+    const first = g[0], near = g.map((p) => ({ ...p, ...away(p.lat, p.lon) })).sort((a, b) => a.m - b.m)[0], t = g.at(-1).t, age = now - t, props = area(near.lat, near.lon);
     return {
       id: `firms:${first.lat.toFixed(3)},${first.lon.toFixed(3)}:${first.t / 6e4}`,
       kind: "wildfire",
@@ -785,12 +811,13 @@ function fires(points, now) {
       title: near.m < 1500 ? "Πιθανή φωτιά μέσα ή δίπλα στον Κόρνο" : `Πιθανή φωτιά ${kilometres(near.m)} ${near.way} του Κόρνου`,
       detail: "Ο δορυφόρος είδε κάτι πολύ ζεστό. Μπορεί να είναι και καύση κλαδιών. Δεν είναι επίσημη ειδοποίηση. Αν δεις φωτιά, κάλεσε το 112 ή το 1407.",
       ...spot(near.lat, near.lon),
+      place: props.area.el,
       t,
       start: t,
       severity: age < 216e5 && near.m < 6e3 ? 3 : age < 432e5 ? 2 : 1,
-      url: "https://firms.modaps.eosdis.nasa.gov/map/",
+      url: `https://firms.modaps.eosdis.nasa.gov/map/#d:24hrs;@${props.at[1]},${props.at[0]},13.0z`,
       expires: t + 864e5,
-      props: {}
+      props
     };
   });
 }

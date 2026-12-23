@@ -11,16 +11,16 @@ let posts = null;
 const zone = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Nicosia', hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
 const off = t => { const p = {}; for (const { type, value } of zone.formatToParts(t)) p[type] = value; return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute) - Math.floor(t / 6e4) * 6e4; };
 const moment = s => { const m = /^(\d{4})-(\d\d)-(\d\d)[ T](\d\d):(\d\d)$/.exec(String(s ?? '').trim()); if (!m) return null; const utc = Date.UTC(m[1], m[2] - 1, m[3], m[4], m[5]); return utc - off(utc - off(utc)); };
-// something that will take place: "start", "where" and "at" [east, south] put it over its building too, until the day is over (or "end")
+// something that will take place: "start" (a day alone where the hour is not known), "where" and "at" [east, south] put it over its building too, until the day is over (or "end")
 function event(p) {
-  const start = moment(p.start), [x, z] = Array.isArray(p.at) ? p.at : []; if (!start || !Number.isFinite(x) || !Number.isFinite(z)) return {};
-  return { start, end: moment(p.end) ?? moment(String(p.start).trim().slice(0, 10) + ' 23:59') + 6e4, x, z, where: String(p.where ?? '').trim(), info: String(p.info ?? '').trim(), up: Number.isFinite(p.up) ? p.up : 10, short: String(p.short ?? '').trim() || String(p.title).trim().slice(0, 40) };
+  const day = /^\d{4}-\d\d-\d\d$/.test(String(p.start ?? '').trim()), start = moment(day ? p.start.trim() + ' 00:00' : p.start), [x, z] = Array.isArray(p.at) ? p.at : []; if (!start || !Number.isFinite(x) || !Number.isFinite(z)) return {};
+  return { start, day, act: () => Fb.show?.(p.row), end: moment(p.end) ?? moment(String(p.start).trim().slice(0, 10) + ' 23:59') + 6e4, x, z, where: String(p.where ?? '').trim(), info: String(p.info ?? '').trim(), up: Number.isFinite(p.up) ? p.up : 10, short: String(p.short ?? '').trim() || String(p.title).trim().slice(0, 40) };
 }
 function row(p) {
   const m = /^(\d{4})-(\d\d)-(\d\d)(?:[ T](\d\d):(\d\d))?$/.exec(String(p?.date ?? '').trim()), text = String(p?.title ?? '').trim();
-  if (!m || !text || !/^https:\/\//.test(p.url ?? '')) { console.warn('city/posts.json: a post needs a date (YYYY-MM-DD, or YYYY-MM-DD HH:MM), a title and an https address', p); return null; }
+  if (!m || !text || p.url && !/^https:\/\//.test(p.url)) { console.warn('city/posts.json: a post needs a date (YYYY-MM-DD, or YYYY-MM-DD HH:MM), a title and, if there is one, an https address', p); return null; }
   const utc = Date.UTC(m[1], m[2] - 1, m[3], m[4] ?? 0, m[5] ?? 0), t = utc - off(utc - off(utc));
-  return { t, id: `${m[4] ? 'post' : 'postday'}:${p.url}`, g: 'notice', href: p.url, text, sub: String(p.page ?? '').trim(), from: '[Facebook]', w: .48, c: 'sev1', icon: 'flag', ...event(p) };
+  return p.row = { t, id: `${m[4] ? 'post' : 'postday'}:${p.url ?? text}`, g: 'notice', href: p.url, text, sub: String(p.page ?? '').trim(), from: p.url ? '[Facebook]' : '', w: .48, c: 'sev1', icon: 'flag', act() {}, ...event(p) };
 }
 const one = (url, w, en) => `https://www.facebook.com/plugins/post.php?${new URLSearchParams({ href: url, show_text: 'true', width: w, locale: en ? 'en_GB' : 'el_GR' })}`;
 export const Fb = {
@@ -155,11 +155,11 @@ export const Fb = {
   // a small card over the building where something will take place; a press opens it
   pins({ X, en, app, rig, at: place, frames }) {
     const all = new Map(), tz = 'Asia/Nicosia', lang = en ? 'en-GB' : 'el-GR', fmt = (t, o) => new Date(t).toLocaleString(lang, { timeZone: tz, ...o }), day = t => Math.floor((t + off(t)) / 864e5);
-    const when = (p, now) => { const d = day(p.start) - day(now), h = fmt(p.start, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }); return now >= p.start && now < p.start + 4 * 36e5 ? (en ? 'Now' : 'Τώρα') : d === 0 ? `${en ? 'Today' : 'Σήμερα'} ${h}` : d === 1 ? `${en ? 'Tomorrow' : 'Αύριο'} ${h}` : `${fmt(p.start, { weekday: 'short', day: 'numeric', month: 'short' })}, ${h}`; };
+    const when = (p, now) => { const d = day(p.start) - day(now), h = fmt(p.start, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }); if (p.day) return d <= 0 ? (en ? 'Today' : 'Σήμερα') : d === 1 ? (en ? 'Tomorrow' : 'Αύριο') : fmt(p.start, { weekday: 'short', day: 'numeric', month: 'short' }); return now >= p.start && now < p.start + 4 * 36e5 ? (en ? 'Now' : 'Τώρα') : d === 0 ? `${en ? 'Today' : 'Σήμερα'} ${h}` : d === 1 ? `${en ? 'Tomorrow' : 'Αύριο'} ${h}` : `${fmt(p.start, { weekday: 'short', day: 'numeric', month: 'short' })}, ${h}`; };
     const fold = but => { for (const [p, e] of all) if (p !== but) { e.classList.remove('open'); e.firstChild.setAttribute('aria-expanded', 'false'); } };
     const make = p => {
       const time = X('b', {}), head = X('button', { type: 'button', 'aria-expanded': 'false', onclick: () => { const on = !el.classList.contains('open'); fold(); el.classList.toggle('open', on); head.setAttribute('aria-expanded', String(on)); } }, X('span', {}, p.short), time);
-      const el = X('div', { class: 'evpin', hidden: true }, head, X('div', { class: 'evmore' }, X('p', {}, fmt(p.start, { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })), p.where ? X('p', {}, p.where) : null, p.info ? X('p', { class: 'info' }, p.info) : null, p.sub ? X('p', { class: 'quiet' }, p.sub) : null, X('a', { href: p.href, target: '_blank', rel: 'noopener noreferrer' }, en ? 'On Facebook ↗' : 'Στο Facebook ↗')), X('i', {}), X('u', {}));
+      const el = X('div', { class: 'evpin', hidden: true }, head, X('div', { class: 'evmore' }, X('p', {}, fmt(p.start, { weekday: 'long', day: 'numeric', month: 'long', ...p.day ? {} : { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' } })), p.where ? X('p', {}, p.where) : null, p.info ? X('p', { class: 'info' }, p.info) : null, p.sub ? X('p', { class: 'quiet' }, p.sub) : null, p.href ? X('a', { href: p.href, target: '_blank', rel: 'noopener noreferrer' }, en ? 'On Facebook ↗' : 'Στο Facebook ↗') : null), X('i', {}), X('u', {}));
       el.time = time; document.getElementById('ui').prepend(el); all.set(p, el); return el;
     };
     this.show = p => { const el = all.get(p) ?? make(p); fold(p); el.classList.add('open'); el.firstChild.setAttribute('aria-expanded', 'true'); if (rig.walk) return; { const a = rig.goal.az * Math.PI / 180, d = 18; rig.flyTo({ x: p.x + Math.sin(a) * d, z: p.z - Math.cos(a) * d, dist: 420, tilt: 48 }, 2); } };
