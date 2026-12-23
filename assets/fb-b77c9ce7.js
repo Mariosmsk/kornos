@@ -7,7 +7,7 @@ const allow = on => { yes = on; try { on ? localStorage.setItem('lb.facebook', '
 let pages = null, failed = false, at = null;
 const plugin = (url, w, h, en) => `https://www.facebook.com/plugins/page.php?${new URLSearchParams({ href: url, tabs: 'timeline', width: w, height: h, small_header: 'true', hide_cover: 'true', adapt_container_width: 'true', locale: en ? 'en_GB' : 'el_GR' })}`;
 // city/posts.json: the posts somebody wrote down by hand, [{"date": "2026-12-31 18:30", "title": "…", "page": "…", "url": "https://…"}]; the time may be left out
-let posts = null;
+let posts = null, past = null;
 const zone = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Nicosia', hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
 const off = t => { const p = {}; for (const { type, value } of zone.formatToParts(t)) p[type] = value; return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute) - Math.floor(t / 6e4) * 6e4; };
 const moment = s => { const m = /^(\d{4})-(\d\d)-(\d\d)[ T](\d\d):(\d\d)$/.exec(String(s ?? '').trim()); if (!m) return null; const utc = Date.UTC(m[1], m[2] - 1, m[3], m[4], m[5]); return utc - off(utc - off(utc)); };
@@ -175,6 +175,24 @@ export const Fb = {
   },
   about: (X, en) => [X('div', { class: 'dh' }, X('h2', {}, en ? 'Privacy' : 'Απόρρητο')), X('p', { class: 'credits' }, en ? 'Posts and pages of Facebook are loaded only if you agree. Facebook then receives your IP address and details of your browser and may use cookies, under its own ' : 'Αναρτήσεις και σελίδες του Facebook φορτώνουν μόνο αν συμφωνήσεις. Τότε το Facebook παίρνει τη διεύθυνση IP και στοιχεία του browser σου και μπορεί να χρησιμοποιήσει cookies, με τη δική του ', X('a', { href: 'https://www.facebook.com/privacy/policy/', target: '_blank', rel: 'noopener noreferrer' }, en ? 'privacy policy' : 'πολιτική απορρήτου'), en ? '. You can take it back under each post. Visits are counted with GoatCounter. Your settings stay in your browser.' : '. Το αλλάζεις κάτω από κάθε ανάρτηση. Οι επισκέψεις μετριούνται με το GoatCounter. Οι ρυθμίσεις σου μένουν στον browser σου.')],
   left() { if (at?.post) at = null; this.room(false); },
+  // the aircraft and the buses that passed today stay in the list until midnight, also after the page is loaded again. They are kept in this browser only
+  day(app, now, live) {
+    const date = t => new Date(t).toLocaleDateString('en-CA', { timeZone: 'Asia/Nicosia' }), today = date(now), en = this.en; let list = past ?? [], dirty = false;
+    try { const v = JSON.parse(localStorage.getItem('lb.passed') ?? '[]'); if (Array.isArray(v)) list = v; } catch { /* private window: only until the page closes */ }
+    const all = list.length; list = list.filter(p => p && p.id && date(p.t) === today); dirty = list.length !== all;
+    // seen again a little later it is the same pass, not another
+    const add = (id, t, gap, what) => { const p = list.find(p => p.id === id && Math.abs(t - p.last) < gap); if (!p) { if (date(t) === today) { list.push({ id, t, last: t, ...what }); dirty = true; } } else if (t - p.last > 6e4) { p.last = t; dirty = true; } };
+    for (const [id, p] of app.headsUp.told) if (p.over && !p.sat) add('plane:' + id, p.t, 27e5, { who: p.who, more: p.more });
+    for (const o of app.live.obs.values()) { const route = o.id.startsWith('bus:') && /γραμμή (\S+)/.exec(o.text)?.[1]; if (route) add(o.id, now, 12e5, { route }); }
+    past = list; if (dirty) try { localStorage.setItem('lb.passed', JSON.stringify(list)); } catch { /* private window */ }
+    const shown = new Map(live.map(r => [r.id, r.t]));
+    return list.filter(p => !(shown.has(p.id) && (p.route ? now - p.last < 12e5 : Math.abs(shown.get(p.id) - p.t) < 27e5))).map(p => {
+      const id = p.id.slice(p.id.indexOf(':') + 1), bus = !!p.route;
+      return { t: p.t, id: p.id, day: p.id + p.t, g: bus ? 'transit' : 'sky', w: bus ? .8 : 1, c: 'o-observed', icon: bus ? 'transit' : 'plane', from: app.from([bus ? 'cyprus-buses' : 'aircraft']), sub: p.more ?? '',
+        text: bus ? en ? `Route ${p.route} passed through Kornos` : `Η γραμμή ${p.route} πέρασε από τον Κόρνο` : en ? `${p.who} passed over Kornos` : `${p.who}: πέρασε πάνω από τον Κόρνο`,
+        act: () => app.live.entities.has(id) && app.select({ t: 'entity', id }, true) };
+    });
+  },
   posts(now, again) {
     if (!posts) { posts = []; fetch('./city/posts.json', { cache: 'no-cache' }).then(r => r.json()).then(j => { posts = j.map(row).filter(Boolean); if (posts.length) again(); }).catch(e => console.warn('city/posts.json', e)); }
     return posts.filter(p => p.t <= now && (p.end ? now < p.end : now - p.t < 45 * 864e5));
