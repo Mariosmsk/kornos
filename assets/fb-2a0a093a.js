@@ -47,10 +47,13 @@ export const Fb = {
     const tall = () => app.feedOpen && app.feedEl.isConnected ? app.feedEl.offsetHeight : 0;
     const put = () => {
       const h = Math.max(st.h || 0, more?.h || 0); box.classList.toggle('sized', h > 0); box.style.setProperty('--fh', Math.round(h) + 'px');
-      if (low()) { for (const k of ['width', 'left', 'top', 'right', 'bottom']) box.style[k] = ''; document.body.classList.remove('feedlong'); return; }
+      if (low()) { for (const k of ['width', 'left', 'top', 'right', 'bottom']) box.style[k] = ''; document.body.classList.remove('feedlong', 'feedside'); return; }
       const w = lim(Math.max(st.w || 300, more?.w || 0), 260, innerWidth - 16); box.style.width = w + 'px';
       const left = lim(Number.isFinite(st.x) ? st.side === 'l' ? st.x : innerWidth - st.x - w : innerWidth - 18 - w, 8, innerWidth - w - 8), top = lim(st.y ?? 18, 8, Math.max(8, innerHeight - box.offsetHeight - 8));
       Object.assign(box.style, { left: left + 'px', top: top + 'px', right: 'auto', bottom: 'auto' });
+      // long enough to meet what a notice opens at the lower right: that opens beside it
+      const beside = left + w > innerWidth - 348 && top + box.offsetHeight + 8 > innerHeight * .42 - 18 && left - 342 > 190;
+      document.body.classList.toggle('feedside', beside); if (beside) document.body.style.setProperty('--pr', innerWidth - left + 12 + 'px');
       // over the buttons of the map: they step to its left
       const over = !!steer && left + w > innerWidth - 66 && top + box.offsetHeight + 10 > innerHeight - 18 - steer.offsetHeight;
       document.body.classList.toggle('feedlong', over); if (over) document.body.style.setProperty('--sr', innerWidth - left + 12 + 'px');
