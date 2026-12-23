@@ -9,7 +9,7 @@ const can = 'serviceWorker' in navigator && 'PushManager' in window && 'Notifica
 const lang = () => document.documentElement.lang.startsWith('en') ? 'en' : 'el';
 const key = s => Uint8Array.from(atob(s.replaceAll('-', '+').replaceAll('_', '/')), c => c.charCodeAt(0));
 let app, ask = null, busy = false, looking = 0;
-const again = () => { if (app?.open === 'settings') app.renderSettings(); Pwa.badge(); };
+const again = () => { if (app?.open === 'settings') app.renderSettings(); Pwa.badge(); Pwa.bell(); };
 addEventListener('beforeinstallprompt', e => { ask = e; again(); });
 addEventListener('appinstalled', () => { ask = null; again(); });
 
@@ -39,7 +39,7 @@ export const Pwa = {
   // the open page tells of aircraft too, unless this phone asked for messages without them
   air() { return !this.on || this.want.air; },
   async start(a) {
-    app = a; this.badge();
+    app = a; this.badge(); this.bell();
     document.addEventListener('visibilitychange', () => this.fresh()); setInterval(() => this.fresh(), 6e5);
     const here = new URL(location.href), wanted = here.searchParams.get('open');
     if (wanted) { here.searchParams.delete('open'); const title = here.searchParams.get('title'), told = +here.searchParams.get('told'), spot = here.searchParams.get('spot'); here.searchParams.delete('spot'); here.searchParams.delete('title'); here.searchParams.delete('told'); history.replaceState(null, '', here); this.show(wanted, title, told, spot); }
@@ -156,6 +156,20 @@ export const Pwa = {
     const b = document.createElement('button'); b.type = 'button'; b.className = 'getapp'; b.textContent = lang() === 'en' ? 'Install app' : 'Εγκατάσταση'; b.title = lang() === 'en' ? 'Put the map on your phone as an app' : 'Βάλε τον χάρτη στο κινητό σαν εφαρμογή'; b.onclick = () => this.offer();
     at.append(b);
   },
+  get active() { return this.on || !!app?.notify && (!can || !phone); },
+  // the bell beside the head of the news list: with its name until they are on, then only the bell
+  bell() {
+    const box = app?.root.querySelector('.feedbox'); if (!box) return;
+    const en = lang() === 'en', on = this.active; let b = box.querySelector('.bell');
+    if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'bell'; b.innerHTML = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9a6 6 0 0 1 12 0c0 6 2.500 7 2.500 8h-17c0-1 2.500-2 2.500-8zM10 20.500a2.200 2.200 0 0 0 4 0"/></svg><span></span>'; b.onclick = () => this.ring(); box.querySelector('.feedhead').after(b); }
+    b.classList.toggle('on', on); b.lastChild.textContent = on ? '' : en ? 'Notifications' : 'Ειδοποιήσεις';
+    b.title = on ? en ? 'Notifications are on. Choose which' : 'Οι ειδοποιήσεις είναι ανοικτές. Διάλεξε ποιες' : en ? 'Turn notifications on' : 'Άνοιξε τις ειδοποιήσεις'; b.setAttribute('aria-label', b.title);
+  },
+  ring() {
+    if (app.open !== 'settings') app.toggle('settings');
+    document.querySelector('.drawer .pwanote, .drawer .pwahow')?.scrollIntoView({ block: 'nearest' });
+    if (!this.active && 'Notification' in window) this.turn(true);
+  },
   install(X) {
     if (asApp()) return [];
     const how = ask ? X('p', { class: 'acts' }, X('button', { class: 'pri', onclick: () => this.offer() }, 'Install the app'))
@@ -165,12 +179,13 @@ export const Pwa = {
   },
   settings(a, X, Y) {
     app = a; a.Y = Y;
-    const out = this.install(X), on = this.on || !can && a.notify || can && !phone && a.notify;
-    if (!('Notification' in window)) return out;
-    out.push(X('div', { class: 'dh' }, X('h2', {}, 'Notifications')), a.sw('Notifications', on, e => this.turn(e)));
+    const en = lang() === 'en', first = iPhone && !('Notification' in window), app1 = this.install(X), out = first ? [...app1] : [], on = this.on || !can && a.notify || can && !phone && a.notify;
+    const cards = [X('div', { class: 'dh' }, X('h2', {}, en ? 'Announcements' : 'Ανακοινώσεις')), a.sw(en ? 'Show them on the map' : 'Να φαίνονται στον χάρτη', get('pins', true), e => { put('pins', e); dispatchEvent(new Event('lb:pins')); }), X('p', { class: 'quiet' }, en ? 'The red cards over the buildings. They always stay in the list of what is happening now.' : 'Οι κόκκινες κάρτες πάνω από τα κτίρια. Στη λίστα «Τι γίνεται τώρα» μένουν πάντα.')];
+    if (!('Notification' in window)) return [...out, ...cards, ...first ? [] : app1];
+    out.push(X('div', { class: 'dh pwanote' }, X('h2', {}, 'Notifications')), a.sw('Notifications', on, e => this.turn(e)));
     if (this.on) out.push(...KINDS.map(([k, name]) => { const l = a.sw(name, this.want[k], e => this.pick(k, e)); l.classList.add('sub'); return l; }));
-    out.push(X('p', { class: 'quiet' }, this.on ? 'They come also when the map is closed. Aircraft: up to 3 an hour, not from 10 at night to 7 in the morning. For emergencies follow the official channels and 112.'
+    out.push(X('p', { class: Notification.permission === 'denied' ? 'quiet pwano' : 'quiet' }, Notification.permission === 'denied' ? 'Notifications are blocked for this site. Allow them in the settings of the browser.' : this.on ? 'They come also when the map is closed. Aircraft: up to 3 an hour, not from 10 at night to 7 in the morning. For emergencies follow the official channels and 112.'
       : on ? 'Notifications cover severe weather, emergency alerts and major disruptions while this tab is open.' : 'Severe weather, fires and, if you like, aircraft. They come also when the map is closed.'));
-    return out;
+    return [...out, ...cards, ...app1];
   },
 };

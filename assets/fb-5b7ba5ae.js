@@ -157,7 +157,7 @@ export const Fb = {
   },
   // how the map opens: as set, or from farther back, so that every card of an event is in sight, clear of the panels
   view(base, all) {
-    const now = Date.now(), list = this.posts(now, () => { this.ready?.(); window.lb?.app.renderFeed(); }).filter(p => p.start && now < p.end); if (!list.length) return base;
+    if (!this.cards) return base; const now = Date.now(), list = this.posts(now, () => { this.ready?.(); window.lb?.app.renderFeed(); }).filter(p => p.start && now < p.end); if (!list.length) return base;
     const W = innerWidth, H = innerHeight, small = W <= 760, more = Math.min(H * .16, Math.max(0, list.length - 4) * 58), box = small ? [60, 312 + more, W - 60, H - (all ? 60 : 220)] : [290, 212 + more, W - 440, H - (all ? 60 : 215)];
     if (box[2] - box[0] < 80 || box[3] - box[1] < 80) return all ? base : this.view(base, true);
     const f = H / 2 / Math.tan(Math.PI / 18), pts = [base, ...list];
@@ -178,21 +178,24 @@ export const Fb = {
     const { cost, ...to } = best; return to;
   },
   // a small card over the building where something will take place; a press opens it
+  get cards() { try { return localStorage.getItem('lb.pins') !== 'false'; } catch { return true; } },
   pins({ X, en, app, rig, at: place, frames }) {
+    let one = null; // with the cards off: what they chose in the list
+    addEventListener('lb:pins', () => { next = 0; one = null; });
     const all = new Map(), tz = 'Asia/Nicosia', lang = en ? 'en-GB' : 'el-GR', fmt = (t, o) => new Date(t).toLocaleString(lang, { timeZone: tz, ...o }), day = t => Math.floor((t + off(t)) / 864e5);
     const when = (p, now) => { const d = day(p.start) - day(now), h = fmt(p.start, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }); if (p.day) return d <= 0 ? (en ? 'Today' : 'Σήμερα') : d === 1 ? (en ? 'Tomorrow' : 'Αύριο') : fmt(p.start, { weekday: 'short', day: 'numeric', month: 'short' }); return now >= p.start && now < p.start + 4 * 36e5 ? (en ? 'Now' : 'Τώρα') : d === 0 ? `${en ? 'Today' : 'Σήμερα'} ${h}` : d === 1 ? `${en ? 'Tomorrow' : 'Αύριο'} ${h}` : `${fmt(p.start, { weekday: 'short', day: 'numeric', month: 'short' })}, ${h}`; };
     const fold = but => { for (const [p, e] of all) if (p !== but) { e.classList.remove('open'); e.firstChild.setAttribute('aria-expanded', 'false'); } };
     const make = p => {
-      const time = X('b', {}), head = X('button', { type: 'button', 'aria-expanded': 'false', onclick: () => { const on = !el.classList.contains('open'); fold(); el.classList.toggle('open', on); head.setAttribute('aria-expanded', String(on)); } }, X('span', {}, p.short), time);
+      const time = X('b', {}), head = X('button', { type: 'button', 'aria-expanded': 'false', onclick: () => { const on = !el.classList.contains('open'); fold(); if (!on) { one = null; next = 0; } el.classList.toggle('open', on); head.setAttribute('aria-expanded', String(on)); } }, X('span', {}, p.short), time);
       const el = X('div', { class: 'evpin', hidden: true }, head, X('div', { class: 'evmore' }, X('p', {}, fmt(p.start, { weekday: 'long', day: 'numeric', month: 'long', ...p.day ? {} : { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' } })), p.where ? X('p', {}, p.where) : null, p.info ? X('p', { class: 'info' }, p.info) : null, p.sub ? X('p', { class: 'quiet' }, p.sub) : null, p.href ? X('a', { href: p.href, target: '_blank', rel: 'noopener noreferrer' }, en ? 'On Facebook ↗' : 'Στο Facebook ↗') : null), X('i', {}), X('u', {}));
       el.time = time; document.getElementById('ui').prepend(el); all.set(p, el); return el;
     };
-    this.show = p => { const el = all.get(p) ?? make(p); fold(p); el.classList.add('open'); el.firstChild.setAttribute('aria-expanded', 'true'); if (rig.walk) return; { const a = rig.goal.az * Math.PI / 180, d = 18; rig.flyTo({ x: p.x + Math.sin(a) * d, z: p.z - Math.cos(a) * d, dist: 420, tilt: 48 }, 2); } };
-    addEventListener('keydown', e => { if (e.key === 'Escape') fold(); });
+    this.show = p => { one = p; next = 0; const el = all.get(p) ?? make(p); fold(p); el.classList.add('open'); el.firstChild.setAttribute('aria-expanded', 'true'); if (rig.walk) return; { const a = rig.goal.az * Math.PI / 180, d = 18; rig.flyTo({ x: p.x + Math.sin(a) * d, z: p.z - Math.cos(a) * d, dist: 420, tilt: 48 }, 2); } };
+    addEventListener('keydown', e => { if (e.key === 'Escape') { fold(); if (one) { one = null; next = 0; } } });
     let next = 0, list = [];
     frames.push(() => {
       const n = performance.now();
-      if (n > next) { next = n + 1000; const now = app.clock.now(); list = app.clock.isLive ? (posts ?? []).filter(p => p.start && p.t <= now && now < p.end) : []; for (const [p, el] of all) if (!list.includes(p)) { el.remove(); all.delete(p); } for (const p of list) { const el = all.get(p) ?? make(p), t = when(p, now); if (el.time.textContent !== t) el.time.textContent = t; el.classList.toggle('now', now >= p.start && now < p.start + 4 * 36e5); } }
+      if (n > next) { next = n + 1000; const now = app.clock.now(); list = app.clock.isLive ? (posts ?? []).filter(p => p.start && p.t <= now && now < p.end && (this.cards || p === one)) : []; for (const [p, el] of all) if (!list.includes(p)) { el.remove(); all.delete(p); } for (const p of list) { const el = all.get(p) ?? make(p), t = when(p, now); if (el.time.textContent !== t) el.time.textContent = t; el.classList.toggle('now', now >= p.start && now < p.start + 4 * 36e5); } }
       const seen = [];
       for (const p of list) {
         const el = all.get(p); if (!el) continue; const w = rig.walk, far = w ? Math.hypot(w.x - p.x, w.z - p.z) > 220 : rig.pose.dist > 62e3, s = far || document.body.classList.contains('playing') ? null : place(p.x, p.z, w ? Math.min(p.up, 8) : p.up);
