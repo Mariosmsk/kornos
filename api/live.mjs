@@ -261,7 +261,8 @@ var routes = {};
 var at = 0;
 var cyprus_buses_default = defineAdapter({
   id: "cyprus-buses",
-  intervalMs: 15e3,
+  intervalMs: 5e3,
+  minMs: 5e3,
   staleAfterMs: 5 * 6e4,
   async poll(ctx) {
     const now = Date.now();
@@ -893,6 +894,7 @@ var lightning_default = defineAdapter({
 });
 
 // news about the village: headlines only, each one a link to the paper that wrote it
+var NEWS_DAYS = 183; // six months
 var NEWS = "https://news.google.com/rss/search?hl=el&gl=CY&ceid=CY:el&q=";
 var bare = (s) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 var words = (s) => new Set(bare(s).match(/[a-zα-ω]{4,}/g)?.map((w) => w.slice(0, 6)) ?? []);
@@ -903,7 +905,7 @@ function headlines(xml, now = Date.now()) {
     const tag = (k) => new RegExp(`<${k}[^>]*>([\\s\\S]*?)</${k}>`).exec(it)?.[1] ?? "";
     const from = unxml(tag("source")), t = Date.parse(tag("pubDate")), url = plain(tag("link"), 4000), full = unxml(tag("title"));
     const title = from && full.endsWith(" - " + from) ? full.slice(0, -from.length - 3) : full;
-    if (/Κ[οό]ρνο[ςυ]?(?![α-ωά-ώ])|ΚΟΡΝΟ/.test(title) && now - t < 45 * 864e5 && t < now + 36e5 && /^https:\/\//.test(url)) out.push({ title, from: from.replace(/^https?:\/\/(www\.)?|\/$/g, ""), t, url });
+    if (/Κ[οό]ρνο[ςυ]?(?![α-ωά-ώ])|ΚΟΡΝΟ/.test(title) && now - t < NEWS_DAYS * 864e5 && t < now + 36e5 && /^https:\/\//.test(url)) out.push({ title, from: from.replace(/^https?:\/\/(www\.)?|\/$/g, ""), t, url });
   }
   return out;
 }
@@ -920,12 +922,13 @@ var news_default = defineAdapter({
   id: "kornos-news",
   intervalMs: 15 * 6e4,
   async poll(ctx) {
-    const got = await Promise.allSettled(["Κόρνος", "Κόρνο", "Κόρνου"].map((q) => ctx.text(NEWS + encodeURIComponent(`"${q}" when:45d`), { timeoutMs: 6e3 })));
+    const got = await Promise.allSettled(["Κόρνος", "Κόρνο", "Κόρνου"].map((q) => ctx.text(NEWS + encodeURIComponent(`"${q}" when:${NEWS_DAYS}d`), { timeoutMs: 6e3 })));
     const ok = got.filter((g) => g.status === "fulfilled");
     if (!ok.length) throw new Error("no news feed");
     const seen = new Map(ok.flatMap((g) => headlines(g.value)).map((n) => [n.url, n]));
-    ctx.setEvents(stories([...seen.values()]).slice(0, 10).map((n) => ({
-      id: `kornos-news:${n.t}`,
+    ctx.setEvents(stories([...seen.values()]).slice(0, 60).map((n) => ({
+      // papers often give only the day: the title tells apart those of the same time
+      id: `kornos-news:${n.t}:${[...n.title].reduce((h, c) => Math.imul(h, 31) + c.codePointAt(0) >>> 0, 7).toString(36)}`,
       kind: "news",
       source: "kornos-news",
       basis: "observed",
@@ -1068,10 +1071,17 @@ async function load2(a) {
     } catch {
       row.health.state = "error";
       row.health.failures = 1;
+      // one failed read does not empty the map: what was there stays for a while
+      const ok = old?.health.lastSuccess;
+      if (ok && now - ok < Math.max(6e5, 2 * a.intervalMs)) {
+        row.up = old.up.filter((e) => !(e.expires < now));
+        row.ev = old.ev.filter((e) => !(e.expires < now));
+        row.health.lastSuccess = ok;
+      }
     }
     row.health.entities = row.up.length;
     row.health.events = row.ev.length;
-    row.next = Date.now() + (row.health.failures ? 3e4 : Math.max(15e3, a.intervalMs));
+    row.next = Date.now() + (row.health.failures ? 3e4 : Math.max(a.minMs ?? 15e3, a.intervalMs));
     cache.set(id, row);
     return row;
   })();
@@ -1086,6 +1096,15 @@ async function once(ids) {
   const rows = await Promise.all(feeds.filter((a) => ids.includes(a.id)).map(load2));
   return { now: Date.now(), up: rows.flatMap((r) => r.up), ev: rows.flatMap((r) => r.ev), health: rows.map((r) => r.health) };
 }
+// a slow source does not hold up the buses: after a moment its last answer goes out, and the new one with the next
+var later = (p) => globalThis[Symbol.for("@vercel/request-context")]?.get?.()?.waitUntil?.(p);
+function soon(a) {
+  const old = cache.get(a.id), job = load2(a);
+  if (!old) return job;
+  later(job);
+  let timer;
+  return Promise.race([job, new Promise((r) => timer = setTimeout(r, 1200, old))]).finally(() => clearTimeout(timer));
+}
 async function handler(req, res) {
   res.setHeader("Access-Control-Allow-Origin", "*");
   if (req.method !== "GET") {
@@ -1093,9 +1112,9 @@ async function handler(req, res) {
     res.end();
     return;
   }
-  const rows = await Promise.all(feeds.map(load2));
+  const rows = await Promise.all(feeds.map(soon));
   res.setHeader("Content-Type", "application/json; charset=utf-8");
-  res.setHeader("Cache-Control", "public, max-age=10, s-maxage=15");
+  res.setHeader("Cache-Control", "public, max-age=0, s-maxage=8");
   res.end(JSON.stringify({ now: Date.now(), up: rows.flatMap((r) => r.up), ev: rows.flatMap((r) => r.ev), health: rows.map((r) => r.health) }));
 }
 export {
