@@ -894,7 +894,7 @@ var lightning_default = defineAdapter({
 });
 
 // news about the village: headlines only, each one a link to the paper that wrote it
-var NEWS_DAYS = 183; // six months
+var NEWS_DAYS = 92; // three months
 var NEWS = "https://news.google.com/rss/search?hl=el&gl=CY&ceid=CY:el&q=";
 var bare = (s) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 var words = (s) => new Set(bare(s).match(/[a-zα-ω]{4,}/g)?.map((w) => w.slice(0, 6)) ?? []);
