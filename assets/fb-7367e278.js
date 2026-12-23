@@ -152,6 +152,28 @@ export const Fb = {
     if (!posts) { posts = []; fetch('./city/posts.json', { cache: 'no-cache' }).then(r => r.json()).then(j => { posts = j.map(row).filter(Boolean); if (posts.length) again(); }).catch(e => console.warn('city/posts.json', e)); }
     return posts.filter(p => p.t <= now && (p.end ? now < p.end : now - p.t < 45 * 864e5));
   },
+  // how the map opens: as set, or from farther back, so that every card of an event is in sight, clear of the panels
+  view(base, all) {
+    const now = Date.now(), list = this.posts(now, () => { this.ready?.(); window.lb?.app.renderFeed(); }).filter(p => p.start && now < p.end); if (!list.length) return base;
+    const W = innerWidth, H = innerHeight, small = W <= 760, box = small ? [60, 312, W - 60, H - (all ? 60 : 220)] : [290, 212, W - 440, H - (all ? 60 : 215)];
+    if (box[2] - box[0] < 80 || box[3] - box[1] < 80) return all ? base : this.view(base, true);
+    const f = H / 2 / Math.tan(Math.PI / 18), pts = [base, ...list];
+    const see = v => { const { S, C, t } = v, q = pts.map(p => { const x = p.x - v.x, z = p.z - v.z, on = x * S - z * C, k = f / Math.max(1, v.dist + on * Math.cos(t)); return [W / 2 + (x * C + z * S) * k, H / 2 - on * Math.sin(t) * k]; }), X = q.map(a => a[0]), Y = q.map(a => a[1]); return [Math.min(...X), Math.min(...Y), Math.max(...X), Math.max(...Y)]; };
+    const fits = b => b[0] >= box[0] - 1 && b[1] >= box[1] - 1 && b[2] <= box[2] + 1 && b[3] <= box[3] + 1;
+    { const az = base.az * Math.PI / 180; if (fits(see({ ...base, S: Math.sin(az), C: Math.cos(az), t: base.tilt * Math.PI / 180 }))) return base; }
+    // a little turned or lower, if that lets it stay nearer
+    let best = null;
+    for (const turn of [0, -10, 10, -20, 20, -30, 30, -40, 40]) for (const low of [0, 6, 12]) {
+      const az = (base.az + turn) * Math.PI / 180, t = (base.tilt - low) * Math.PI / 180, S = Math.sin(az), C = Math.cos(az); let v = { ...base, S, C, t };
+      for (let d = base.dist; d <= 12e3; d *= 1.03) {
+        v = { ...v, dist: d };
+        for (let i = 0; i < 12; i++) { const b = see(v), r = ((b[0] + b[2]) - (box[0] + box[2])) / 2 * d / f, u = ((box[1] + box[3]) - (b[1] + b[3])) / 2 * d / f / Math.sin(t); v.x += r * C + u * S; v.z += r * S - u * C; }
+        if (fits(see(v))) { const cost = d * (1 + Math.abs(turn) * .004 + low * .008); if (!best || cost < best.cost) best = { cost, x: v.x, z: v.z, dist: d, az: base.az + turn, tilt: base.tilt - low }; break; }
+      }
+    }
+    if (!best) return all ? base : this.view(base, true); // on a small screen also behind the greeting, which goes away
+    const { cost, ...to } = best; return to;
+  },
   // a small card over the building where something will take place; a press opens it
   pins({ X, en, app, rig, at: place, frames }) {
     const all = new Map(), tz = 'Asia/Nicosia', lang = en ? 'en-GB' : 'el-GR', fmt = (t, o) => new Date(t).toLocaleString(lang, { timeZone: tz, ...o }), day = t => Math.floor((t + off(t)) / 864e5);
@@ -170,7 +192,7 @@ export const Fb = {
       if (n > next) { next = n + 1000; const now = app.clock.now(); list = app.clock.isLive ? (posts ?? []).filter(p => p.start && p.t <= now && now < p.end) : []; for (const [p, el] of all) if (!list.includes(p)) { el.remove(); all.delete(p); } for (const p of list) { const el = all.get(p) ?? make(p), t = when(p, now); if (el.time.textContent !== t) el.time.textContent = t; el.classList.toggle('now', now >= p.start && now < p.start + 4 * 36e5); } }
       const seen = [];
       for (const p of list) {
-        const el = all.get(p); if (!el) continue; const w = rig.walk, far = w ? Math.hypot(w.x - p.x, w.z - p.z) > 220 : rig.pose.dist > 9000, s = far || document.body.classList.contains('playing') ? null : place(p.x, p.z, w ? Math.min(p.up, 8) : p.up);
+        const el = all.get(p); if (!el) continue; const w = rig.walk, far = w ? Math.hypot(w.x - p.x, w.z - p.z) > 220 : rig.pose.dist > 12500, s = far || document.body.classList.contains('playing') ? null : place(p.x, p.z, w ? Math.min(p.up, 8) : p.up);
         el.hidden = !s; if (s) { el.style.transform = `translate(${s[0].toFixed(1)}px,${s[1].toFixed(1)}px) translate(-50%,-100%)`; seen.push({ el, x: s[0], y: s[1] }); }
       }
       // two that would cover each other: the one farther back stands on a longer stem
