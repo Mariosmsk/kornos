@@ -923,10 +923,15 @@ var news_default = defineAdapter({
   id: "kornos-news",
   intervalMs: 15 * 6e4,
   async poll(ctx) {
-    const got = await Promise.allSettled(["Κόρνος", "Κόρνο", "Κόρνου"].map((q) => ctx.text(NEWS + encodeURIComponent(`"${q}" when:${NEWS_DAYS}d`), { timeoutMs: 6e3 })));
-    const ok = got.filter((g) => g.status === "fulfilled");
+    const ask = (q) => ctx.text(NEWS + encodeURIComponent(`"${q}" when:${NEWS_DAYS}d`), { timeoutMs: 6e3 }), names = ["Κόρνος", "Κόρνο", "Κόρνου"];
+    // Google at times refuses one of the three: it is asked once more, and what was found before stays
+    const got = await Promise.allSettled(names.map((q, i) => ask(q).catch(() => new Promise((r) => setTimeout(r, 1500 + 700 * i)).then(() => ask(q)))));
+    const ok = got.filter((g) => g.status === "fulfilled"), now = Date.now();
     if (!ok.length) throw new Error("no news feed");
-    const seen = new Map(ok.flatMap((g) => headlines(g.value)).map((n) => [n.url, n]));
+    if (ok.length < names.length) ctx.note?.("part");
+    const seen = new Map([...ctx.cacheGet("news:seen") ?? []].filter(([, n]) => now - n.t < NEWS_DAYS * 864e5));
+    for (const n of ok.flatMap((g) => headlines(g.value))) seen.set(n.url, n);
+    ctx.cacheSet("news:seen", seen);
     ctx.setEvents(stories([...seen.values()]).slice(0, 60).map((n) => ({
       // papers often give only the day: the title tells apart those of the same time
       id: `kornos-news:${n.t}:${[...n.title].reduce((h, c) => Math.imul(h, 31) + c.codePointAt(0) >>> 0, 7).toString(36)}`,
@@ -1083,7 +1088,7 @@ async function load2(a) {
     }
     row.health.entities = row.up.length;
     row.health.events = row.ev.length;
-    row.next = Date.now() + (row.health.failures ? 3e4 : Math.max(a.minMs ?? 15e3, a.intervalMs));
+    row.next = Date.now() + (row.health.failures ? 3e4 : row.health.note === "part" ? 12e4 : Math.max(a.minMs ?? 15e3, a.intervalMs));
     cache.set(id, row);
     return row;
   })();
