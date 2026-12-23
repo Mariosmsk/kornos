@@ -37,7 +37,7 @@ export class Life {
     this.ball = this.sphere(); this.en.scene.add(this.ball);
     this.chip = X('button', { type: 'button', onclick: () => { if (this.match) return; if (this.friendly) return this.end(); this.friendly = true; this.game = null; this.look(); } });
     this.joinB = X('button', { type: 'button', class: 'join', onclick: () => this.join() }, this.t('Μπες στο παιχνίδι', 'Join the match'));
-    const hit = this.walk.hit.bind(this.walk); this.walk.hit = (x, z) => walled(x, z) || hit(x, z);
+    const hit = this.walk.hit.bind(this.walk); this.walk.hit = (x, z, n = 0) => !n && walled(x, z) || hit(x, z, n);
     this.bar = X('div', { class: 'matchbar', hidden: true }, this.chip, this.joinB);
     const linked = () => { if (/^#(match|agonas)$/.test(location.hash)) this.linked = true; }; linked(); addEventListener('hashchange', linked);
     this.song = X('div', { class: 'said song', hidden: true }); document.getElementById('ui').append(this.bar, this.song); this.controls();
