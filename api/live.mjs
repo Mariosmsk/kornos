@@ -278,6 +278,7 @@ var cyprus_buses_default = defineAdapter({
       if (ok === GTFS.length) at = now;
     }
     const d = vehiclePositions(await ctx.buffer(RT, { timeoutMs: 12e3 })), out = [];
+    ctx.note?.(d.vehicles.length ? "seen" : "empty"); // empty: it answers, with no position of any bus in Cyprus
     for (const v of d.vehicles) {
       if (!v.id || !inBounds(v.lat, v.lon, 0.05)) continue;
       const t = v.t ?? d.t ?? now;
@@ -1058,6 +1059,7 @@ async function load2(a) {
         buffer: async (...args) => Buffer.from(await (await request(...args)).arrayBuffer()),
         setEntities: (items) => row.up = items,
         setEvents: (items) => row.ev = items,
+        note: (v) => row.health.note = v,
         cacheGet: (k) => references.get(k),
         cacheSet: (k, v) => references.set(k, v),
         env: () => {

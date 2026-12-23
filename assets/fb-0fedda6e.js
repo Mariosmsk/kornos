@@ -23,7 +23,31 @@ function row(p) {
   return p.row = { t, id: `${m[4] ? 'post' : 'postday'}:${p.url ?? text}`, g: 'notice', href: p.url, text, sub: String(p.page ?? '').trim(), from: p.url ? '[Facebook]' : '', w: .48, c: 'sev1', icon: 'flag', act() {}, ...event(p) };
 }
 const one = (url, w, en) => `https://www.facebook.com/plugins/post.php?${new URLSearchParams({ href: url, show_text: 'true', width: w, locale: en ? 'en_GB' : 'el_GR' })}`;
+// what the map takes from others and does not get now. A short failure is not told: only one that lasts
+const WHAT = { 'cyprus-buses': ['Λεωφορεία', 'Buses'], aircraft: ['Αεροπλάνα', 'Aircraft'], 'cynap-speeds': ['Κίνηση στους δρόμους', 'Road traffic'], 'cynap-events': ['Συμβάντα στους δρόμους', 'Road events'], 'dom-stations': ['Σταθμός καιρού Κόρνου', 'Kornos weather station'], firms: ['Φωτιές από δορυφόρο', 'Fires seen by satellite'], 'eumetsat-li': ['Κεραυνοί', 'Lightning'], 'kornos-news': ['Ειδήσεις', 'News'], epopl: ['Ανακοινώσεις ΕΟΑ Λάρνακας', 'Larnaka district notices'], 'dimos-lefkaron': ['Ανακοινώσεις Δήμου Λευκάρων', 'Lefkara municipality notices'], 'weather-now': ['Πρόγνωση καιρού', 'Weather forecast'], 'rain-radar': ['Ραντάρ βροχής', 'Rain radar'], 'air-kornos': ['Ποιότητα αέρα', 'Air quality'] };
+const SERVER = Object.keys(WHAT).slice(0, 10), bad = new Map();
 export const Fb = {
+  outs(health, now = Date.now(), all = false) {
+    const hour = +new Date(now).toLocaleString('en-GB', { timeZone: 'Asia/Nicosia', hour: '2-digit', hourCycle: 'h23' }), out = [];
+    for (const id in WHAT) {
+      const e = health.get(id), why = e?.state === 'error' || e?.state === 'stale' ? 'down' : id === 'cyprus-buses' && e?.state === 'ok' && (e.note === 'empty' || !e.note && !e.entities) && hour >= 6 && hour < 21 ? 'empty' : '';
+      if (!why) { bad.delete(id); continue; }
+      if (!bad.has(id)) bad.set(id, now);
+      if (all && why === 'empty' || now - bad.get(id) >= 45e3 || why === 'down' && e.lastSuccess && now - e.lastSuccess > (e.intervalMs || 0) + 18e4) out.push({ id, why });
+    }
+    return SERVER.every(id => out.some(o => o.id === id && o.why === 'down')) ? [{ id: 'all', why: 'down' }, ...out.filter(o => !SERVER.includes(o.id))] : out;
+  },
+  told(app) { const h = app.live.health, l = this.outs(h, Date.now(), true), e = h.get('cyprus-buses'); if (e?.state === 'ok' && !l.some(o => o.id === 'cyprus-buses' || o.id === 'all') && ![...app.live.entities.values()].some(v => v.kind === 'bus')) l.push({ id: 'cyprus-buses', why: 'none', seen: e.note === 'seen' }); return l; },
+  busnote(app) {
+    const en = this.en, o = this.told(app).find(o => o.id === 'cyprus-buses' || o.id === 'all'); if (o) return o.why === 'none' && o.seen ? en ? 'none nearby now' : 'κανένα κοντά τώρα' : o.why === 'none' ? en ? 'no positions now' : 'χωρίς θέσεις τώρα' : en ? 'CYNAP error' : 'σφάλμα στο CYNAP';
+    return app.live.health.get('cyprus-buses')?.state === 'error' ? en ? 'CYNAP error' : 'σφάλμα στο CYNAP' : '';
+  },
+  mark(app) { const row = document.querySelector('.busnote'); if (row) { const v = this.busnote(app); if (row.textContent !== v) row.textContent = v; } const n = this.outs(app.live.health).length; for (const id of ['b-layers', 'b-menu']) document.getElementById(id)?.classList.toggle('outs', n > 0); const old = document.querySelector('.outlist'); if (app.open === 'layers' && (old?.dataset.n ?? '') !== this.told(app).filter(o => o.why !== 'none').map(o => o.id + o.why).join()) { const now = this.outlist(app); old ? now ? old.replaceWith(now) : old.remove() : now && app.drawer.querySelector('.dh')?.after(now); } },
+  outlist(app) {
+    const X = this.X, en = this.en, list = X ? this.told(app).filter(o => o.why !== 'none') : []; if (!list.length) return null;
+    const box = X('fieldset', { class: 'outlist' }, X('legend', {}, en ? 'Not working now' : 'Δεν λειτουργούν τώρα'), ...list.map(o => X('p', {}, X('b', {}, o.id === 'all' ? en ? 'Live information' : 'Ζωντανά στοιχεία' : WHAT[o.id][en ? 1 : 0]), X('span', {}, o.why === 'empty' ? en ? 'CYNAP error: it sends no bus positions' : 'Σφάλμα στο CYNAP: δεν στέλνει τις θέσεις τους' : o.id === 'all' ? en ? 'No answer. Check your connection' : 'Δεν υπάρχει απάντηση. Έλεγξε τη σύνδεσή σου' : /^(cyprus-buses|cynap-)/.test(o.id) ? en ? 'CYNAP error: it does not answer' : 'Σφάλμα στο CYNAP: δεν απαντά' : en ? 'The source does not answer' : 'Η πηγή δεν απαντά'))), X('p', { class: 'quiet' }, en ? 'They come back by themselves.' : 'Θα επανέλθουν μόνα τους.'));
+    box.dataset.n = list.map(o => o.id + o.why).join(); return box;
+  },
   // talking to people: who only says hello in passing brings a small button; the whole box opens when it is pressed, or the person is
   chat(X, meet, reply, end, bye) {
     const bar = meet.bar, row = bar.querySelector('.row'), send = row.querySelector('button'); let asked = false, mates = []; // who stands with them waits too
@@ -181,7 +205,8 @@ export const Fb = {
   },
   // a small card over the building where something will take place; a press opens it
   get cards() { try { return localStorage.getItem('lb.pins') !== 'false'; } catch { return true; } },
-  pins({ X, en, app, rig, share, at: place, frames }) {
+  pins({ X, en, app, ...rest }) { this.X = X; this.en = en; this.mark(app); return this.pins_({ X, en, app, ...rest }); },
+  pins_({ X, en, app, rig, share, at: place, frames }) {
     let one = null; // with the cards off: what they chose in the list
     addEventListener('lb:pins', () => { next = 0; one = null; });
     const all = new Map(), tz = 'Asia/Nicosia', lang = en ? 'en-GB' : 'el-GR', fmt = (t, o) => new Date(t).toLocaleString(lang, { timeZone: tz, ...o }), day = t => Math.floor((t + off(t)) / 864e5);
