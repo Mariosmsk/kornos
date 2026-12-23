@@ -155,6 +155,8 @@ export const Fb = {
     if (!posts) { posts = []; fetch('./city/posts.json', { cache: 'no-cache' }).then(r => r.json()).then(j => { posts = j.map(row).filter(Boolean); if (posts.length) again(); }).catch(e => console.warn('city/posts.json', e)); }
     return posts.filter(p => p.t <= now && (p.end ? now < p.end : now - p.t < 45 * 864e5));
   },
+  // one of the posts, also a past one; undefined while they are not here yet, null when there is none
+  post(is) { return posts?.length ? posts.find(is) ?? null : undefined; },
   // how the map opens: as set, or from farther back, so that every card of an event is in sight, clear of the panels
   view(base, all) {
     if (!this.cards) return base; const now = Date.now(), list = this.posts(now, () => { this.ready?.(); window.lb?.app.renderFeed(); }).filter(p => p.start && now < p.end); if (!list.length) return base;
@@ -179,7 +181,7 @@ export const Fb = {
   },
   // a small card over the building where something will take place; a press opens it
   get cards() { try { return localStorage.getItem('lb.pins') !== 'false'; } catch { return true; } },
-  pins({ X, en, app, rig, at: place, frames }) {
+  pins({ X, en, app, rig, share, at: place, frames }) {
     let one = null; // with the cards off: what they chose in the list
     const all4 = () => this.cards ? en ? 'Hide all from the map' : 'Απόκρυψη όλων από τον χάρτη' : en ? 'Show all on the map' : 'Εμφάνιση όλων στον χάρτη';
     addEventListener('lb:pins', () => { next = 0; one = null; for (const e of all.values()) e.querySelector('.evoff').textContent = all4(); });
@@ -188,10 +190,10 @@ export const Fb = {
     const fold = but => { for (const [p, e] of all) if (p !== but) { e.classList.remove('open'); e.firstChild.setAttribute('aria-expanded', 'false'); } };
     const make = p => {
       const time = X('b', {}), head = X('button', { type: 'button', 'aria-expanded': 'false', onclick: () => { const on = !el.classList.contains('open'); fold(); if (!on) { one = null; next = 0; } el.classList.toggle('open', on); head.setAttribute('aria-expanded', String(on)); } }, X('span', {}, p.short), time);
-      const el = X('div', { class: 'evpin', hidden: true }, head, X('div', { class: 'evmore' }, X('p', {}, fmt(p.start, { weekday: 'long', day: 'numeric', month: 'long', ...p.day ? {} : { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' } })), p.where ? X('p', {}, p.where) : null, p.info ? X('p', { class: 'info' }, p.info) : null, p.sub ? X('p', { class: 'quiet' }, p.sub) : null, p.href ? X('a', { href: p.href, target: '_blank', rel: 'noopener noreferrer' }, en ? 'On Facebook ↗' : 'Στο Facebook ↗') : null, X('button', { type: 'button', class: 'evoff', onclick: () => { const on = !this.cards; try { localStorage.setItem('lb.pins', String(on)); } catch { return; } dispatchEvent(new Event('lb:pins')); if (app.open === 'settings') app.renderSettings(); if (!on) app.say(en ? 'The announcements are hidden. You can bring them back from Settings.' : 'Οι ανακοινώσεις κρύφτηκαν. Μπορείς να τις ξαναφέρεις από τις Ρυθμίσεις.'); } }, all4())), X('i', {}), X('u', {}));
+      const el = X('div', { class: 'evpin', hidden: true }, head, X('div', { class: 'evmore' }, X('p', {}, fmt(p.start, { weekday: 'long', day: 'numeric', month: 'long', ...p.day ? {} : { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' } })), p.where ? X('p', {}, p.where) : null, p.info ? X('p', { class: 'info' }, p.info) : null, p.sub ? X('p', { class: 'quiet' }, p.sub) : null, p.href ? X('a', { href: p.href, target: '_blank', rel: 'noopener noreferrer' }, en ? 'On Facebook ↗' : 'Στο Facebook ↗') : null, share && X('button', { type: 'button', class: 'evshare', onclick: () => share(p) }, en ? 'Share' : 'Κοινοποίηση'), X('button', { type: 'button', class: 'evoff', onclick: () => { const on = !this.cards; try { localStorage.setItem('lb.pins', String(on)); } catch { return; } dispatchEvent(new Event('lb:pins')); if (app.open === 'settings') app.renderSettings(); if (!on) app.say(en ? 'The announcements are hidden. You can bring them back from Settings.' : 'Οι ανακοινώσεις κρύφτηκαν. Μπορείς να τις ξαναφέρεις από τις Ρυθμίσεις.'); } }, all4())), X('i', {}), X('u', {}));
       el.time = time; document.getElementById('ui').prepend(el); all.set(p, el); return el;
     };
-    this.show = p => { one = p; next = 0; const el = all.get(p) ?? make(p); fold(p); el.classList.add('open'); el.firstChild.setAttribute('aria-expanded', 'true'); if (rig.walk) return; { const a = rig.goal.az * Math.PI / 180, d = 18; rig.flyTo({ x: p.x + Math.sin(a) * d, z: p.z - Math.cos(a) * d, dist: 420, tilt: 48 }, 2); } };
+    this.fold = fold; this.show = p => { one = p; next = 0; const el = all.get(p) ?? make(p); fold(p); el.classList.add('open'); el.firstChild.setAttribute('aria-expanded', 'true'); if (rig.walk) return; { const a = rig.goal.az * Math.PI / 180, d = 18; rig.flyTo({ x: p.x + Math.sin(a) * d, z: p.z - Math.cos(a) * d, dist: 420, tilt: 48 }, 2); } };
     addEventListener('keydown', e => { if (e.key === 'Escape') { fold(); if (one) { one = null; next = 0; } } });
     let next = 0, list = [];
     frames.push(() => {
