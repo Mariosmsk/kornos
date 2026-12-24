@@ -323,7 +323,7 @@ export class Play {
       }
       const el = Math.max(-8, Math.min(70, 13 - w.pitch)) * RAD, far = 4.2;
       let free = far; // nearer when a wall stands between
-      for (let d = .4; d < far; d += .2) if ((this.rooms?.room ? (x, z) => this.rooms.wall(x, z) : rig.blocked)(w.x - sx * d * Math.cos(el), w.z - sz * d * Math.cos(el)) && Math.sin(el) * d < 4) { free = Math.max(.5, d - .35); break; }
+      for (let d = .4; d < far; d += .2) if ((this.rooms?.room ? (x, z) => this.rooms.wall(x, z) : this.walk.tall ?? rig.blocked)(w.x - sx * d * Math.cos(el), w.z - sz * d * Math.cos(el)) && Math.sin(el) * d < 4) { free = Math.max(.5, d - .35); break; }
       const r = this.reach = Math.min(free, (this.reach ?? far) + (free - (this.reach ?? far)) * (dt ? 1 - Math.exp(-dt * 5) : 1)), x = w.x - sx * r * Math.cos(el), z = w.z - sz * r * Math.cos(el);
       const y = Math.max(w.eye + .1 + r * Math.sin(el), rig.h(x, z) + .4); cam.position.set(x, this.rooms?.room ? Math.min(y, this.rooms.room.y + 2.75) : y, z); cam.lookAt(w.x + sx * 1.5, w.eye - .45 - Math.tan(Math.max(0, w.pitch) * -RAD) * 1.5, w.z + sz * 1.5);
     };
