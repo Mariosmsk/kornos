@@ -11,7 +11,7 @@ const rad = a => a * Math.PI / 180;
 export const feast = (now = new Date()) => { const [m, d] = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Nicosia', month: 'numeric', day: 'numeric' }).format(now).split('/').map(Number); return m === 12 || m === 1 && d <= 10; };
 
 class Maker {
-  constructor(land, sheet) { this.land = land; this.sheet = sheet; this.P = []; this.N = []; this.C = []; this.T = []; this.solids = []; }
+  constructor(land, sheet) { this.land = land; this.sheet = sheet; this.P = []; this.N = []; this.C = []; this.T = []; this.solids = []; this.turf = null; }
   // what follows stands at x, y and looks to the bearing; up: metres over the ground there
   at(x, y, bearing = 180, up = 0, level = null) { const s = Math.sin(rad(bearing)), c = Math.cos(rad(bearing)); this.F = { o: [x, (level ?? this.land(x, -y)) + up, -y], a: [-c, 0, -s], b: [0, 1, 0], c: [s, 0, -c] }; return this; }
   // the same frame moved, and leaned forward by an angle
@@ -239,6 +239,14 @@ function way(m, pts, w, col, how = CUT, up = .1, ring = false) {
   let L = 0; for (let i = 0; i < P.length - 1; i++) { const M = L + Math.hypot(P[i + 1][0] - P[i][0], P[i + 1][1] - P[i][1]); for (let k = 0; k < 3; k++) { const s = -w / 2 + k * w / 3, e = s + w / 3; m.quad(at(i, s, up), at(i + 1, s, up), at(i + 1, e, up), at(i, e, up), col, how, null, [[s, L], [s, M], [e, M], [e, L]].map(([a, b]) => [a + 50, b + 50])); } for (const s of [-1, 1]) { const a = s * w / 2, b = s * (w / 2 + .12); m.quad(at(i, a, up + .03), at(i + 1, a, up + .03), at(i + 1, b, up + .03), at(i, b, up + .03), CONC); m.quad(at(i, b, up + .03), at(i + 1, b, up + .03), at(i + 1, b, -.1), at(i, b, -.1), CONC, 0, at(i, 0, up)); } L = M; }
 }
 // a low wall of concrete along points, with a wire fence over it or not
+// grass laid over the soil; every corner knows how far inside the edge it is, so that the green can thin out; a kerb keeps it sharp
+function meadow(m, K, kerb, col) {
+  const g = m.turf ??= new Maker(m.land, m.sheet), S = 1.5, X = K.map(p => p[0]), Y = K.map(p => p[1]), x0 = Math.min(...X) - S, y0 = Math.min(...Y) - S, nx = Math.ceil((Math.max(...X) + S - x0) / S), ny = Math.ceil((Math.max(...Y) + S - y0) / S);
+  const deep = (x, y) => { let d = 1e9, is = false; K.forEach(([a, b], i) => { const [c, e] = K[(i + 1) % K.length], u = c - a, v = e - b, t = Math.max(0, Math.min(1, ((x - a) * u + (y - b) * v) / (u * u + v * v))); d = Math.min(d, Math.hypot(x - a - u * t, y - b - v * t)); if ((b <= y) !== (e <= y) && x < a + u * (y - b) / v) is = !is; }); return is ? d : -d; };
+  const at = []; for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) { const x = x0 + i * S, y = y0 + j * S; at.push([x, y, deep(x, y)]); }
+  g.F = { o: [0, 0, 0], a: [1, 0, 0], b: [0, 1, 0], c: [0, 0, -1] };
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const c = [at[j * (nx + 1) + i], at[j * (nx + 1) + i + 1], at[(j + 1) * (nx + 1) + i + 1], at[(j + 1) * (nx + 1) + i]]; if (c.every(q => q[2] < 0)) continue; g.quad(...c.map(([x, y]) => [x, m.land(x, -y) + .06, y]), col, TURF, null, c.map(q => [q[2], kerb ? 1 : 0])); }
+}
 function low(m, pts, h, fence = 0, col = [.46, .45, .42], how = 0) { for (let i = 1; i < pts.length; i++) { const a = pts[i - 1], b = pts[i], l = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.ceil(l / 2.5), dir = Math.atan2(b[0] - a[0], b[1] - a[1]) * 180 / Math.PI + 90; for (let k = 0; k < n; k++) { const t = (k + .5) / n, s = l / n / 2; m.at(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, dir); m.box(-s - .02, s + .02, -.4, h, -.1, .1, col, how); for (const x of [-s / 2, s / 2]) m.solid(s / 2 + .1, x); if (fence) { m.post(-s, 0, h + fence, .025); m.quad([-s, h, 0], [s, h, 0], [s, h + fence, 0], [-s, h + fence, 0], [.40, .41, .41], MESH, [0, 0, -1]); } } } }
 function bench(m, x, y, b, legs = STEEL) { m.at(x, y, b, .08); m.solid(.55); for (const s of [-.65, .65]) { m.bar([s, 0, -.15], [s, .42, -.15], .05, legs); m.bar([s, 0, .2], [s, .42, .2], .05, legs); m.bar([s, .42, -.18], [s, .85, -.3], .05, legs); } for (const z of [-.12, .04, .2]) m.box(-.85, .85, .42, .46, z - .065, z + .065, [.09, .05, .035]); for (const h of [.6, .78]) m.box(-.85, .85, h, h + .12, -.29, -.25, [.09, .05, .035]); }
 function streetlamp(m, x, y, b, h = 5) { m.at(x, y, b, .05); m.solid(.15); m.post(0, 0, h, .06); m.bar([0, h - .4, 0], [0, h - .2, .9], .05, STEEL); m.box(-.12, .12, h - .24, h - .16, .7, 1.25, STEEL); m.box(-.09, .09, h - .26, h - .24, .75, 1.2, [1, .92, .75], GLOW); }
@@ -284,8 +292,7 @@ function block(m) {
     [[-166.4, -450.3], [-151, -468.6], [-132, -486], [-120, -472], [-133, -452], [-153, -444]],
     [[-139, -414], [-131.5, -418.5], [-111.5, -444], [-105, -450], [-121, -472], [-114, -486], [-129, -497], [-146, -505], [-160, -489], [-151, -470], [-150.5, -447], [-147, -426]], [[-95, -489.5], [-74, -474.8], [-62, -478.5], [-56, -492], [-66, -512], [-100, -515]],
     [[-21, -374.5], [-6, -376], [14, -367], [34, -352.5], [57, -334.5], [72, -320], [62, -302], [20, -278], [-22, -284], [-26, -330]], [[-3, -410], [5, -396.5], [31, -376.5], [38, -393], [40, -405], [8, -428], [-8, -420]], [[37, -373], [65, -351], [77, -353], [87, -366], [87, -399], [62, -404], [46, -404]],
-    [[-263, -421.4], [-226, -421.4], [-224, -409], [-234, -402], [-263, -399.5]]]) { const green = month > 10 || month < 5 ? [.165, .195, .055] : [.42, .35, .19], row = y => { const x = []; K.forEach(([a, b], i) => { const [c, d] = K[(i + 1) % K.length]; if ((b <= y) !== (d <= y)) x.push(a + (c - a) * (y - b) / (d - b)); }); return [Math.min(...x), Math.max(...x)]; }, ys = K.map(p => p[1]), lo = Math.min(...ys) + .01, hi = Math.max(...ys) - .01, n = Math.ceil((hi - lo) / 1.25);
-    m.F = { o: [0, 0, 0], a: [1, 0, 0], b: [0, 1, 0], c: [0, 0, -1] }; for (let i = 0; i < n; i++) { const y0 = lo + (hi - lo) * i / n, y1 = lo + (hi - lo) * (i + 1) / n, A = row(y0), B = row(y1), k = Math.ceil(Math.max(A[1] - A[0], B[1] - B[0]) / 1.6), q = (R, y, j) => { const x = R[0] + (R[1] - R[0]) * j / k; return [x, m.land(x, -y) + .06, y]; }; for (let j = 0; j < k; j++) m.quad(q(A, y0, j), q(A, y0, j + 1), q(B, y1, j + 1), q(B, y1, j), green, TURF); } }
+    [[-263, -421.4], [-226, -421.4], [-224, -409], [-234, -402], [-263, -399.5]]]) meadow(m, K, K[0][0] === -189.4, month > 10 || month < 5 ? [.150, .165, .062] : [.42, .35, .19]);
   // the plane tree: gold in November and December, bare branches after that, green from April
   { const gold = month > 10, bare = month < 4, H = 9.6; m.at(-209, -481.5, 160); m.solid(.4); m.bar([0, -.3, 0], [.1, H * .45, 0], .32, bark); m.bar([.1, H * .45, 0], [0, H * .92, 0], .15, bark); const c = [0, H * .5, 0];
     for (let i = 0; i < 26; i++) { const y = 1.2 + i * .24, a = i * 2.4, w = 2.9 * Math.sqrt(Math.max(.05, 1 - ((y - 3.4) / 6.2) ** 2)); m.bar([.05, y, 0], [Math.cos(a) * w * .85, y + w * .3, Math.sin(a) * w * .85], .07, bark); }
@@ -512,37 +519,40 @@ export class Local {
     const { en } = this, land = (x, z) => en.city.land(x, z), sheet = new Sheet(), a = new Maker(land, sheet), b = new Maker(land, sheet); always(a); christmas(b);
     const t = new this.Tex(sheet.c); t.colorSpace = this.srgb; t.anisotropy = 8; t.generateMipmaps = true; t.needsUpdate = true; this.sheet = t;
     if (sheet.wait) { const img = new Image(); img.onload = () => { sheet.g.drawImage(img, 105, 180, 130, 265, ...sheet.wait); t.needsUpdate = true; }; img.src = './city/panagia.jpg?v=' + en.city.version; }
-    const still = this.mesh(a), feasts = this.mesh(b); this.near = a.solids; this.feasts = b.solids; let due = 0, on = null;
+    const turf = a.turf && this.mesh(a.turf, true), still = this.mesh(a), feasts = this.mesh(b); this.near = a.solids; this.feasts = b.solids; let due = 0, on = null;
     en.onFrame.push(() => {
       const now = Date.now(); if (now > due) { due = now + 30000; const is = feast(); if (is !== on) { on = is; en.sDirty = true; } }
-      const p = en.rig.cam.position, d = Math.hypot(p.x - 500, p.z - 100, p.y - 330); still.visible = d < 6000; feasts.visible = on && d < 4500; this.on = on;
+      const p = en.rig.cam.position, d = Math.hypot(p.x - 500, p.z - 100, p.y - 330); still.visible = d < 6000; if (turf) turf.visible = still.visible; feasts.visible = on && d < 4500; this.on = on;
     });
   }
   // nobody walks through them
   walls(walk) { const hit = walk.hit, cells = new Map(), put = (list, k) => { for (const [x, z, r] of list) for (let i = Math.floor((x - r) / 4); i <= Math.floor((x + r) / 4); i++) for (let j = Math.floor((z - r) / 4); j <= Math.floor((z + r) / 4); j++) { const c = i + ',' + j; cells.has(c) || cells.set(c, []); cells.get(c).push([x, z, r + .15, k]); } }; put(this.near, 0); put(this.feasts, 1);
     walk.hit = (x, z, n = 0) => hit.call(walk, x, z, n) || !n && !!cells.get(Math.floor(x / 4) + ',' + Math.floor(z / 4))?.some(([a, b, r, k]) => (!k || this.on) && (a - x) ** 2 + (b - z) ** 2 < r * r); }
-  mesh(m) {
+  mesh(m, soil = false) {
     const { Geo, Attr, Mat, Mesh, md, pd, U, en } = this, g = new Geo(); for (const [k, v, n] of [['position', m.P, 3], ['normal', m.N, 3], ['aC', m.C, 4], ['aT', m.T, 2]]) g.setAttribute(k, new Attr(new Float32Array(v), n)); m.P = m.N = m.C = m.T = null;
     const vertexShader = md + 'attribute vec4 aC; attribute vec2 aT; varying vec3 vW,vN; varying vec4 vC; varying vec2 vT; void main(){ vW=position; vN=normal; vC=aC; vT=aT; gl_Position=projectionMatrix*viewMatrix*vec4(position,1.); }', head = 'varying vec3 vW,vN; varying vec4 vC; varying vec2 vT;\n';
     // what is a net has holes; far away it is a thin veil of dots
     const holes = `float net(int k,vec2 p,float px){ if(k==6){ vec2 g=vec2(p.x*5.,p.y*5.); vec2 f=abs(fract(vec2(g.x+g.y*.5,g.x-g.y*.5))-.5); float l=.5-max(f.x,f.y); return step(l,.045+px*2.5)*step(h21(floor(gl_FragCoord.xy)),max(.55,1.-px*4.)); } if(k==11){ vec2 f=abs(fract(p/.1)-.5); return px>.04?step(h21(floor(gl_FragCoord.xy)),.4):step(.5-max(f.x,f.y),.09+px*4.); } return 1.; }\n`;
     const uniforms = { ...U, tSheet: { value: this.sheet } };
-    const mesh = new Mesh(g, new Mat({ uniforms, side: 2, vertexShader, fragmentShader: pd + 'uniform sampler2D tSheet;\n' + head + holes + `void main(){ vec3 c=vC.rgb; vec2 p=vT; float px=max(length(dFdx(p)),length(dFdy(p))), near=smoothstep(.09,.02,px), glow=0.; int k=int(vC.a+.5); vec3 n=normalize(vN);
+    const mesh = new Mesh(g, new Mat({ uniforms, side: 2, vertexShader, fragmentShader: pd + 'uniform sampler2D tSheet;\n' + head + holes + `void main(){ vec3 c=vC.rgb; vec2 p=vT; float px=max(length(dFdx(p)),length(dFdy(p))), near=smoothstep(.09,.02,px), glow=0., cover=1.; int k=int(vC.a+.5); vec3 n=normalize(vN);
       if(net(k,p,px)<.5) discard;
       if(k==1){ float r=floor(p.y/.3), w=.5+.2*h21(vec2(r,7.)); float x=p.x/w+h21(vec2(r,3.)); vec2 f=vec2(fract(x)*w,fract(p.y/.3)*.3), q=min(f,vec2(w,.3)-f); c*=mix(1.,.86+.24*h21(vec2(floor(x),r)),near); c*=mix(1.,.7,(1.-smoothstep(.006,.018,min(q.x,q.y)))*near); }
       if(k==2){ float s=abs(fract(p.x/.24)-.5)*2.; c*=mix(1.,.55+.62*sqrt(1.-s*s*.85),smoothstep(.16,.04,px)); c*=.86+.28*h21(floor(vec2(p.x/.24,p.y/.38))); }
       if(k==3||k==8||k==9){ float z=k==3?.7:k==8?.13:.07; vec2 q=k==8?p:vW.xz; vec2 g=q/z, i=floor(g); float e=max(length(dFdx(g)),length(dFdy(g))), a=9., b=9., id=0.; if(e<.8){ for(int y=-1;y<2;y++) for(int x=-1;x<2;x++){ vec2 o=i+vec2(x,y); float d=length(o+.15+.7*vec2(h21(o),h21(o+31.))-g); if(d<a){ b=a; a=d; id=h21(o+5.); } else b=min(b,d); } float s=k==8?.75:k==9?.35:.25; vec3 u=c*(1.-s*.5+s*id)*mix(k==8?.22:.6,1.,smoothstep(.03,.2,b-a)); c=mix(u,c*.88,smoothstep(.4,.8,e)); } else c*=.88; c*=.9+.2*noise(q*.3); if(k==8){ vec2 f=abs(fract(p/.08)-.5); c=mix(c,vec3(.4),step(.46,max(f.x,f.y))*near*.7); } }
       if(k==7){ vec2 q=p*14.; q.x+=.5*mod(floor(q.y),2.); float r=h21(floor(q)); c*=mix(1.,.45+1.2*r,smoothstep(.5,.1,px*14.)); n=normalize(n+.7*(vec3(h21(floor(q)+3.),h21(floor(q)+9.),h21(floor(q)+17.))-.5)); }
       if(k==10){ c*=.82+.3*noise(p*.6+vW.xz*.2)+.12*noise(p*5.); c*=1.-.12*smoothstep(.4,.5,abs(fract(p.y/.16)-.5))*near; }
-      if(k==12){ vec2 q=vW.xz; float a=noise(q*.22), b=.5*noise(mat2(.8,.6,-.6,.8)*q*1.3+9.)+.5*noise(mat2(.54,-.84,.84,.54)*q*3.1), d=h21(floor(q*14.)); c=mix(c,c*vec3(1.5,1.22,1.2),smoothstep(.35,.75,a)); c*=mix(.95,.72+.45*b,.35+.65*near)+.22*(d-.5)*near; c=mix(c,vec3(.24,.19,.11),smoothstep(.62,.9,noise(mat2(.6,.8,-.8,.6)*q*.31+31.)*.7+.3*b)*(.2+.3*near)); }
+      if(k==12){ vec2 q=vW.xz; float w=max(length(dFdx(q)),length(dFdy(q))), A=noise(mat2(.86,.51,-.51,.86)*q*.045+5.), B=noise(mat2(.6,.8,-.8,.6)*q*.13+31.), C=mix(.5,noise(mat2(.8,-.6,.6,.8)*q*.47+9.),smoothstep(2.,.6,w)), D=mix(.5,noise(mat2(.54,.84,-.84,.54)*q*1.9),smoothstep(.5,.15,w)), E=mix(.5,.5*noise(mat2(.77,.64,-.64,.77)*q*vec2(19.,31.))+.5*noise(mat2(.34,-.94,.94,.34)*q*vec2(37.,23.)),smoothstep(.05,.012,w)), m=.34*A+.30*B+.22*C+.14*D, s=smoothstep(.27,.56,m);
+        c=mix(vec3(.265,.215,.115),c*mix(.78,1.25,B),.25+.75*s); c*=.72+.34*C+.22*(D-.5)+.42*(E-.5)+.12;
+        float d=vT.x, e=vT.y>.5?smoothstep(0.,.12,d):smoothstep(0.,1.5,d)*smoothstep(-.8,5.,d+(B-.5)*7.+(C-.5)*4.+(D-.5)*2.); cover=e*(vT.y>.5?mix(.62,.92,s):mix(.25,.88,s)); if(cover<.01) discard; }
       if(k==5){ vec4 t=texture2D(tSheet,p); c=t.rgb; glow=vC.r; }
       if(!gl_FrontFacing&&dot(n,cameraPosition-vW)<0.) n=-n; if(k==11&&dot(n,cameraPosition-vW)<0.) n=-n;
       float dusk=max(uNight,uLamps*.6); vec3 o; vec3 base=c;
       if(k==4){ float tw=.72+.28*sin(uTime*2.2+40.*h21(floor(vW.xz*3.)+floor(vW.y*3.))); o=mix(lit(c*.75,n,vW,1.)+c*.12,c*tw*2.6,dusk); }
       else if(k==6){ float on=step(.62,h21(floor(vec2(p.x*5.,p.y*5.))+3.)); float tw=.6+.4*sin(uTime*1.7+60.*h21(floor(p*5.))); o=lit(c,n,vW,1.)+vec3(1.,.93,.78)*dusk*(.35+1.8*on*tw); }
       else o=lit(c,n,vW,1.)+base*glow*dusk;
-      gl_FragColor=vec4(fog(o,vW,cameraPosition),1.); }` }));
+      gl_FragColor=vec4(fog(o,vW,cameraPosition),cover); }`, ...(soil ? { transparent: true, depthWrite: false } : {}) }));
     mesh.frustumCulled = false; mesh.renderOrder = 7; mesh.matrixAutoUpdate = false;
+    if (soil) { en.scene.add(mesh); return mesh; }
     mesh.userData.depth = new Mat({ uniforms, side: 2, vertexShader, fragmentShader: pd + head + holes + 'void main(){ if(net(int(vC.a+.5),vT,.01)<.5) discard; gl_FragColor=vec4(1.); }', colorWrite: false });
     en.scene.add(mesh); en.casters.push(mesh); en.sDirty = true; return mesh;
   }
