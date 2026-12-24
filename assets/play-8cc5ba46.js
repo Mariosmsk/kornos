@@ -299,7 +299,7 @@ export class Play {
     people.off = null;
     for (const p of this.others.values()) {
       if (p.m !== 1 && p.m !== 3 || p.x === undefined || Math.hypot(p.x - near.x, p.z - near.z) > 400 || !this.same(p)) continue;
-      const a = p.az * RAD; people.floor = this.rooms?.room?.y ?? this.floor(p.x, p.z, p.y, Math.sin(a), -Math.cos(a));
+      const a = p.az * RAD; people.floor = this.rooms?.room?.y ?? this.floor(p.x, p.z, p.y, Math.sin(a), -Math.cos(a)); if (p.m === 1) { const up = p.y - people.floor - .15; if (up > 0 && up < 1.2) people.floor += up; } // they jump
       people.kit = this.kit(p.n, p.look);
       if (p.m === 3) { this.seated(p.x, p.z, a, p.n, this.table?.eating(p.c, p.since)); continue; }
       people.put(p.x, p.z, a, p.sp > 6 ? 1.4 : p.sp > .3 ? 1 : 0, p.ph, false, IDS + p.n, false);
@@ -332,7 +332,7 @@ export class Play {
     const { people } = this, w = this.en.rig.walk, m = this.mine ??= { ph: 0, sp: 0 }, now = performance.now(), dt = Math.max(1, now - (m.at ?? now)) / 1e3; m.at = now;
     if (!w || w.car) { m.x = undefined; return; }
     const go = m.x === undefined ? 0 : Math.hypot(w.x - m.x, w.z - m.z); m.x = w.x; m.z = w.z;
-    m.sp += (Math.min(20, go / dt) - m.sp) * Math.min(1, dt * 10); if (go < 5) m.ph += go * (m.sp > 6 ? 2.2 : 3.6);
+    m.sp += (Math.min(20, go / dt) - m.sp) * Math.min(1, dt * 10); if (go < 5 && !w.up) m.ph += go * (m.sp > 6 ? 2.2 : 3.6); // in the air the legs wait
     if (!this.back || this.reach < 1.1) return; // too near a wall: from the eyes again
     const { me, wide, kit, floor, off } = people, all = people.all.length;
     people.me = people.off = null; people.wide = []; people.floor = w.eye - 1.73; people.kit = this.kit(this.n, this.look);
