@@ -145,21 +145,39 @@ function council(m) {
   m.box(5.9, 6.2, -1.6, .55, -15, 1.8, WHITE); m.box(6.25, 7.0, -1.2, 1.7, -14.8, 1.6, [.05, .11, .03], TINSEL);
 }
 
-// Panagia (Zoodochos Pigi): white, with a low curved roof, the bell at the south-east
+// Panagia (Zoodochos Pigi): white, a tiled roof between two curved gables, the bell at the south-east, the apse under tiles of its own; after a photograph, a film and the satellite picture
 function panagia(m) {
-  const Y = 350.35, w = 2.55, d = 11.4, E = 3.35, R = 4.75, N = 12; m.at(-34, 539.9, 252.5, 0, Y); m.solids.push([-24, -543.5, 2.6]);
-  m.box(-w - .35, w + 1.5, -3, 0, -d - .5, 1.7, [.60, .58, .53], 0, [.52, .50, .45]); const top = x => E + (R - E) * (1 - Math.pow(Math.abs(x) / w, 1.7)), mid = [0, 1.5, -d / 2];
-  for (const s of [-1, 1]) { m.quad([s * w, 0, 0], [s * w, 0, -d], [s * w, E, -d], [s * w, E, 0], WHITE, 0, mid); m.box(s > 0 ? w - .02 : -w - .16, s > 0 ? w + .16 : -w + .02, E - .22, E + .02, -d - .1, .1, WHITE); for (const z of [-.1, -3.8, -7.6, -d + .1]) m.box(s > 0 ? w : -w - .1, s > 0 ? w + .1 : -w, 0, E - .2, z - .16, z + .16, WHITE); }
-  for (const z of [0, -d]) for (let i = 0; i < N; i++) { const a = -w + 2 * w * i / N, b = -w + 2 * w * (i + 1) / N; m.quad([a, 0, z], [b, 0, z], [b, top(b), z], [a, top(a), z], WHITE, 0, mid); m.quad([a, top(a) + .02, .14], [b, top(b) + .02, .14], [b, top(b) - .16, .14], [a, top(a) - .16, .14], WHITE, 0, mid); }
-  for (let i = 0; i < N; i++) { const a = -w - .16 + 2 * (w + .16) * i / N, b = -w - .16 + 2 * (w + .16) * (i + 1) / N, q = x => top(Math.max(-w, Math.min(w, x))) + .04; m.quad([a, q(a), .16], [b, q(b), .16], [b, q(b), -d - .14], [a, q(a), -d - .14], [.70, .69, .66], 0, mid); }
-  m.turn(0, -d, [[1.5, 0], [1.5, 2.5], [0, 3.1]], WHITE, 0, 12, Math.PI, 2 * Math.PI); // the apse
-  const door = (x, z, side) => { if (side) { m.box(x, x + .05, 0, 2.15, z - .55, z + .55, WOOD); for (let k = -4; k < 5; k++) m.box(x + .05, x + .07, .1, 2.05, z + k * .11 - .012, z + k * .11 + .012, [.42, .22, .1]); } else { m.box(x - .55, x + .55, 0, 2.15, z, z + .05, WOOD); for (let k = -4; k < 5; k++) m.box(x + k * .11 - .012, x + k * .11 + .012, .1, 2.05, z + .05, z + .07, [.42, .22, .1]); } };
-  door(-.35, 0, false); door(w, -5.6, true); m.box(w, w + .05, 1.15, 2.2, -2.5, -1.8, IRON); for (let k = 0; k < 4; k++) m.box(w + .05, w + .08, 1.15, 2.2, -2.42 + k * .18, -2.4 + k * .18, WHITE); m.board([1.15, 1.35, .02], .34, .34, (c, a, b) => { c.fillStyle = '#d8d0bc'; c.fillRect(0, 0, a, b); c.fillStyle = '#8c7f64'; c.fillRect(a * .46, b * .15, a * .08, b * .7); c.fillRect(a * .28, b * .32, a * .44, b * .08); }, null);
-  m.bar([.0, 3.9, .1], [.0, 3.9, .45], .04, IRON); m.box(-.13, .13, 3.45, 3.85, .32, .58, IRON); m.box(-.09, .09, 3.5, 3.8, .36, .59, [1, .85, .55], GLOW);
-  // the bell
-  const x = w + .55, z = -d + 1.1; m.box(x - .5, x + .5, -.4, 4.3, z - .32, z + .32, CREAM.map(v => v * 1.1)); for (const s of [-1, 1]) m.box(x + s * .38 - .12, x + s * .38 + .12, 4.3, 5.2, z - .3, z + .3, WHITE); for (let i = 0; i < 8; i++) { const q = (k, r) => [x + Math.cos(k / 8 * Math.PI) * r, 5.2 + Math.sin(k / 8 * Math.PI) * r, 0]; for (const s of [-1, 1]) m.quad(...[q(i, .26), q(i + 1, .26), q(i + 1, .5), q(i, .5)].map(p => [p[0], p[1], z + s * .3]), WHITE, 0, [x, 5.2, z]); m.quad([q(i, .5)[0], q(i, .5)[1], z - .3], [q(i + 1, .5)[0], q(i + 1, .5)[1], z - .3], [q(i + 1, .5)[0], q(i + 1, .5)[1], z + .3], [q(i, .5)[0], q(i, .5)[1], z + .3], WHITE, 0, [x, 5, z]); }
-  m.turn(x, z, [[.22, 4.55], [.16, 4.68], [.13, 4.92], [0, 5.02]], [.10, .08, .05], 0, 12); m.bar([x - .3, 5.05, z], [x + .3, 5.05, z], .05, IRON); for (const s of [-.1, .12]) m.bar([x + s, 4.6, z + .32], [x + s * 1.4, 1.2, z + .36], .015, [.5, .45, .38]);
-  m.turn(x + .9, z + .4, [[.5, -.6], [.55, -.1], [0, -.08]], WHITE, 0, 12); m.turn(x + .95, z + .4, [[.1, -.1], [.7, .45], [.95, 1.0], [.75, 1.6], [.3, 2.0], [0, 2.05]], [.62, .02, .17], TINSEL, 12);
+  const Y = 350.34, w = 2.55, d = 11.2, E = 3.35, R = 4.75, N = 14, ROOF = [.42, .17, .095]; m.at(-34, 539.9, 252.5, 0, Y); m.solids.push([-24, -543.5, 2.6]);
+  m.box(-w - .3, w + 1.0, -1.2, 0, -d + .3, 1.5, [.60, .58, .53], 0, [.52, .50, .45]); const top = x => E + .12 + (R - E) * (1 - Math.pow(Math.abs(x) / w, 1.6)), mid = [0, 1.5, -d / 2];
+  for (const s of [-1, 1]) {
+    m.quad([s * w, 0, 0], [s * w, 0, -d], [s * w, E, -d], [s * w, E, 0], WHITE, 0, mid); m.box(s > 0 ? w - .02 : -w - .13, s > 0 ? w + .13 : -w + .02, E - .5, E, -d, 0, WHITE); for (const z of [-.2, -3.9, -7.4, -d + .2]) m.box(s > 0 ? w : -w - .13, s > 0 ? w + .13 : -w, 0, E - .4, z - .2, z + .2, WHITE);
+    m.quad([s * (w + .28), E - .02, -.3], [s * (w + .28), E - .02, -d + .3], [0, R - .12, -d + .3], [0, R - .12, -.3], ROOF, TILES, [0, 0, -d / 2]);
+  }
+  m.bar([0, R - .1, -.3], [0, R - .1, -d + .3], .16, ROOF);
+  for (const [z0, z1] of [[-.32, 0], [-d, -d + .32]]) for (let i = 0; i < N; i++) { const a = -w - .1 + 2 * (w + .1) * i / N, b = -w - .1 + 2 * (w + .1) * (i + 1) / N, q = x => top(Math.max(-w, Math.min(w, x))) + .06; for (const z of [z0, z1]) m.quad([a, 0, z], [b, 0, z], [b, q(b), z], [a, q(a), z], WHITE, 0, [0, 1.5, (z0 + z1) / 2]); m.quad([a, q(a), z0 - .04], [b, q(b), z0 - .04], [b, q(b), z1 + .04], [a, q(a), z1 + .04], WHITE, 0, mid); }
+  // the apse, its windows, the hole over it
+  m.turn(0, -d, [[1.95, -1], [1.95, 2.55], [2.12, 2.6], [2.12, 2.72]], WHITE, 0, 10, Math.PI, 2 * Math.PI); m.turn(0, -d, [[2.2, 2.66], [1.85, 3.25], [1.15, 3.85], [.12, 4.15], [0, 4.17]], [.30, .115, .07], TILES, 10, Math.PI, 2 * Math.PI); m.turn(0, -d - .1, [[.22, 4.32], [.22, 4.34], [0, 4.34]], IRON, 0, 8); m.turn(0, -d, [[.09, 4.1], [.03, 4.45], [0, 4.45]], ROOF, 0, 6);
+  for (const a of [-2.25, -1.57, -.75]) { const x = Math.cos(a) * 1.93, z = -d + Math.sin(a) * 1.93, X = -Math.sin(a) * .3, Z = Math.cos(a) * .3; m.quad([x - X, 1.2, z - Z], [x + X, 1.2, z + Z], [x + X, 2.2, z + Z], [x - X, 2.2, z - Z], IRON, 0, [0, 1.5, -d]); }
+  m.with({ ...m.F }, () => { for (let k = 0; k < 8; k++) { const p = i => [Math.cos(i * .785) * .16, 4.2 + Math.sin(i * .785) * .2, -d - .02]; m.quad([0, 4.2, -d - .02], p(k), p(k + 1), [0, 4.2, -d - .02], IRON, 0, mid); } });
+  const door = (x, z, side) => { if (side) { m.box(x, x + .05, 0, 2.15, z - .6, z + .6, WOOD); for (let k = -4; k < 5; k++) m.box(x + .05, x + .07, .1, 2.05, z + k * .12 - .012, z + k * .12 + .012, [.42, .22, .1]); } else { m.box(x - .55, x + .55, 0, 2.15, z, z + .05, WOOD); for (let k = -4; k < 5; k++) m.box(x + k * .11 - .012, x + k * .11 + .012, .1, 2.05, z + .05, z + .07, [.42, .22, .1]); } };
+  door(-.35, 0, false); door(w, -5.65, true); m.box(w + .02, w + .06, 1.1, 2.15, -2.55, -1.65, [.30, .06, .04]); m.box(w + .05, w + .07, 1.2, 2.05, -2.45, -1.75, IRON); for (let k = 0; k < 4; k++) m.box(w + .07, w + .09, 1.15, 2.1, -2.4 + k * .19, -2.38 + k * .19, [.45, .2, .12]); m.board([1.15, 1.35, .02], .34, .34, (c, a, b) => { c.fillStyle = '#d8d0bc'; c.fillRect(0, 0, a, b); c.fillStyle = '#8c7f64'; c.fillRect(a * .46, b * .15, a * .08, b * .7); c.fillRect(a * .28, b * .32, a * .44, b * .08); }, null);
+  m.bar([.0, 3.9, .1], [.0, 3.9, .45], .04, IRON); m.box(-.13, .13, 3.45, 3.85, .32, .58, IRON); m.box(-.09, .09, 3.5, 3.8, .36, .59, [1, .85, .55], GLOW); m.box(w + .13, w + .25, 2.5, 2.62, -5.75, -5.55, IRON);
+  // the bell in its white tower, with a cross
+  const x = w + .42, z = -d + .75, h = 5.0; m.box(x - .55, x + .55, -1, h, z - .62, z + .62, WHITE); for (const s of [-1, 1]) { m.box(x - .55, x + .55, h, h + .95, z + s * .5 - .12, z + s * .5 + .12, WHITE); m.box(x - .55, x + .55, h, h + .45, z + s * .62 - .09, z + s * .62 + .09, WHITE); }
+  for (let i = 0; i < 8; i++) { const q = (k, r, a) => [a, h + .95 + Math.sin(k / 8 * Math.PI) * r, z + Math.cos(k / 8 * Math.PI) * r]; for (const a of [x - .55, x + .55]) m.quad(q(i, .38, a), q(i + 1, .38, a), q(i + 1, .62, a), q(i, .62, a), WHITE, 0, [x, h + .95, z]); m.quad(q(i, .62, x - .55), q(i + 1, .62, x - .55), q(i + 1, .62, x + .55), q(i, .62, x + .55), WHITE, 0, [x, h, z]); m.quad(q(i, .38, x - .55), q(i + 1, .38, x - .55), q(i + 1, .38, x + .55), q(i, .38, x + .55), WHITE, 0, [x, h + 3, z]); }
+  m.turn(x, z, [[.26, h + .25], [.19, h + .4], [.15, h + .7], [0, h + .82]], [.10, .08, .05], 0, 12); m.bar([x, h + .9, z - .4], [x, h + .9, z + .4], .06, IRON); m.box(x - .03, x + .03, h + 1.55, h + 2.2, z - .03, z + .03, WHITE); m.box(x - .03, x + .03, h + 1.9, h + 1.97, z - .2, z + .2, WHITE); for (const s of [-.1, .12]) m.bar([x + .57, h + .2, z + s], [x + .59, 1.2, z + s * 1.4], .015, [.5, .45, .38]);
+  // the bougainvillea before the apse, pots along the wall
+  for (const [a, b, r, H, c] of [[1.9, -d - 1.9, 1.35, 1.2, [.60, .02, .22]], [1.2, -d - 2.7, 1.05, 1.0, [.55, .02, .24]], [2.5, -d - 1.2, .8, .9, [.62, .03, .2]], [1.6, -d - 2.4, .8, .55, [.06, .16, .04]]]) m.turn(a, b, [[.1, H * .35], [r * .75, H * .7], [r, H + r * .35], [r * .8, H + r * .8], [r * .35, H + r * 1.1], [0, H + r * 1.15]], c, TINSEL, 12); m.bar([1.7, -.3, -d - 2.1], [1.8, 1.2, -d - 2], .12, WOOD);
+  for (const b of [-3.3, -4.5, -7.9]) { m.turn(w + .5, b, [[.13, 0], [.2, .32], [.17, .32]], CLAY, 0, 10); m.turn(w + .5, b, [[.1, .3], [.3, .55], [.22, .85], [0, .95]], [.06, .15, .04], TINSEL, 8); }
+
+  // the long white building at the west of the yard, with its small porch
+  m.at(-59.3, 541.4, 164, 0, 350.2); m.box(-6.4, 6.4, -1.5, 2.75, -2.1, 2.1, WHITE); m.box(-6.65, 6.65, 2.75, 2.9, -2.35, 2.35, [.62, .61, .58]); for (const a of [-5, -2.9, 1.4, 3.4, 5.3]) { m.box(a - .5, a + .5, 1.05, 2.05, 2.08, 2.13, IRON); m.box(a - .02, a + .02, 1.05, 2.05, 2.13, 2.15, WHITE); } m.box(-1.2, -.2, 0, 2.1, 2.08, 2.14, [.30, .32, .33]); m.box(-1.9, .5, 2.35, 2.45, 2.1, 3.7, [.62, .61, .58]); for (const a of [-1.8, .4]) m.bar([a, -.5, 3.6], [a, 2.35, 3.6], .07, WHITE); m.box(-1.9, .5, -.6, .06, 2.1, 3.8, CONC);
+  // the marks of the car park below, and the sign on the way up
+  { const px = (a, b) => [-28 + (a - 985) / 12.3, 542 - (b - 542) / 12.3], F = { o: [0, 0, 0], a: [1, 0, 0], b: [0, 1, 0], c: [0, 0, -1] }, line = (p, q) => { const n = 5, l = Math.hypot(q[0] - p[0], q[1] - p[1]), u = -(q[1] - p[1]) / l * .05, v = (q[0] - p[0]) / l * .05; for (let i = 0; i < n; i++) { const e = (k, s) => { const x = p[0] + (q[0] - p[0]) * k / n + u * s, y = p[1] + (q[1] - p[1]) * k / n + v * s; return [x, m.land(x, -y) + .13, y]; }; m.F = F; m.quad(e(i, -1), e(i + 1, -1), e(i + 1, 1), e(i, 1), [.8, .8, .78]); } }; line(px(1500, 778), px(1552, 960)); for (let i = 0; i < 7; i++) { const t = i / 6; line(px(1446 + t * 45, 795 + t * 165), px(1503 + t * 49, 784 + t * 176)); } }
+  m.at(32.5, 508.8, 100); m.solid(.9); for (const s of [-1, 1]) m.box(s * .85 - .05, s * .85 + .05, -.4, 2.5, -.05, .05, WOOD); for (const y of [.55, 1.45, 2.35]) m.box(-.85, .85, y, y + .08, -.04, .04, WOOD);
+  m.board([0, 1.94, .05], 1.6, .8, (c, a, b) => { words(['ΕΞΩΚΚΛΗΣΙ', 'ΠΑΝΑΓΙΑΣ ΖΩΟΔΟΧΟΥ', 'ΠΗΓΗΣ', '←'], '#6b4632', '#f1e6cf')(c, a, b); }, WOOD);
+  m.board([0, 1.04, .05], 1.6, .8, (c, a, b) => { c.fillStyle = '#d99a2b'; c.fillRect(0, 0, a, b); c.fillStyle = '#e7cdbb'; c.fillRect(a * .3, 0, a * .4, b); m.sheet.photo(c, a * .3, 0, a * .4, b); }, WOOD);
+  for (let k = 0; k < 14; k++) { const a = k * 2.4; m.bar([-1.5 + Math.cos(a) * .08, 0, .3 + Math.sin(a) * .08], [-1.5 + Math.cos(a) * .55, .45 + (k % 4) * .16, .3 + Math.sin(a) * .55], .09, [.24, .30, .20]); } // an agave
 }
 
 // the small chapel on the road by the new church: a vault with tiles, an arched door, a red window over it
@@ -246,8 +264,11 @@ function letters(m, text, width, y, h, z, col) { const s = width / text.length; 
 // one picture for all the words
 class Sheet {
   constructor() { this.c = document.createElement('canvas'); this.c.width = this.c.height = 2048; this.g = this.c.getContext('2d'); this.x = this.y = this.row = 0; }
+  // a place that waits for the icon of the Panagia
+  photo(c, x, y, w, h) { this.wait = [this.now[0] + x, this.now[1] + y, w, h]; }
   put(w, h, draw) {
     const k = Math.min(230, 900 / w), W = Math.ceil(w * k), H = Math.ceil(h * k), g = this.g; if (this.x + W > 2046) { this.x = 0; this.y += this.row + 4; this.row = 0; } const { x, y } = this; this.x += W + 4; this.row = Math.max(this.row, H);
+    this.now = [x, y];
     g.save(); g.beginPath(); g.rect(x, y, W, H); g.clip(); g.translate(x, y); draw(g, W, H); g.restore(); return [(x + 1) / 2048, 1 - (y + H - 1) / 2048, (x + W - 1) / 2048, 1 - (y + 1) / 2048];
   }
 }
@@ -257,6 +278,7 @@ export class Local {
   start() {
     const { en } = this, land = (x, z) => en.city.land(x, z), sheet = new Sheet(), a = new Maker(land, sheet), b = new Maker(land, sheet); always(a); christmas(b);
     const t = new this.Tex(sheet.c); t.colorSpace = this.srgb; t.anisotropy = 8; t.generateMipmaps = true; t.needsUpdate = true; this.sheet = t;
+    if (sheet.wait) { const img = new Image(); img.onload = () => { sheet.g.drawImage(img, 105, 180, 130, 265, ...sheet.wait); t.needsUpdate = true; }; img.src = './city/panagia.jpg?v=' + en.city.version; }
     const still = this.mesh(a), feasts = this.mesh(b); this.near = a.solids; this.feasts = b.solids; let due = 0, on = null;
     en.onFrame.push(() => {
       const now = Date.now(); if (now > due) { due = now + 30000; const is = feast(); if (is !== on) { on = is; en.sDirty = true; } }
