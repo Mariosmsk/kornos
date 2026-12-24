@@ -1,3 +1,4 @@
+import { church, TOP } from './church-ab99988f.js';
 // © 2026 Marios S. Kyriakou. All rights reserved.
 // How a room of inside.js is made: boxes and turned shapes, each with a colour and what it is made of (0 plain, 1 tiles, 2 wood, 3 plaster, 4 stone, 5 light, 6 boards, 7 window)
 // floor, lower wall, upper wall, wood, counter; then how the floor and the lower wall are made
@@ -102,6 +103,7 @@ function build(o, r, HIGH) {
     new o.Mat({ uniforms: { ...o.U, t: { value: t } }, side: 2, vertexShader: o.md + 'varying vec2 vU; varying vec3 vW; void main(){ vU=uv; vec4 w=modelMatrix*vec4(position,1.); vW=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }', fragmentShader: o.pd + 'uniform sampler2D t; varying vec2 vU; varying vec3 vW; void main(){ vec3 a=texture2D(t,vU).rgb; gl_FragColor=vec4(lit(a,vec3(0.,0.,1.),vW,1.)+a*.15,1.); }' }));
 }
 // © 2026 Marios S. Kyriakou. All rights reserved.
+// (the chapel of Panagia is made in church.js, after the real one)
 // Inside the shops: a room for each coffee shop, restaurant and shop of the village. Whoever walks by its door goes in, sits and orders (table.js); players in the same room see each other (play.js).
 // The rooms are invented, no real shop looks like this. Each one lies far under its own building, at its own depth, so the place of a player says which room it is.
 const REACH = 15, DEEP = 45, STEP = 8, HIGH = 3.05;
@@ -122,7 +124,7 @@ export class Inside {
     Object.assign(this, o); // en, U, people, walk, table, mp, X, Y, md, pd, Mesh, Geo, Attr, Mat, Tex, srgb, load
     const { X, mp, en, walk, people } = this, rig = en.rig; mp.rooms = this;
     this.inB = X('button', { type: 'button', class: 'pri', hidden: true, onclick: () => { this.inB.blur(); this.enter(this.near); } });
-    this.askB = X('button', { type: 'button', class: 'pri', hidden: true, onclick: () => { this.askB.blur(); this.list.hidden = !this.list.hidden; } }, '🛒 ' + mp.t('Τι θα πάρεις;', 'What would you like?'));
+    this.askB = X('button', { type: 'button', class: 'pri', hidden: true, onclick: () => { this.askB.blur(); if (this.room?.light) this.room.light(); else this.list.hidden = !this.list.hidden; } }, '🛒 ' + mp.t('Τι θα πάρεις;', 'What would you like?'));
     this.outB = X('button', { type: 'button', hidden: true, onclick: () => this.leave() }, '🚪 ' + mp.t('Βγες έξω', 'Go out'));
     this.card = X('div'); this.list = X('div', { class: 'mppick', hidden: true }, this.card);
     this.table.bar.append(this.inB, this.askB, this.outB, this.list);
@@ -145,6 +147,7 @@ export class Inside {
         if (!kind || this.rooms.some(r => Math.hypot(r.x - p.x, r.z + p.y) < 3)) continue;
         const shop = !!GOODS[kind]; this.rooms.push({ i: i++, name: p.n, kind, shop, x: p.x, z: -p.y, w: shop ? 8 : 10.6, d: shop ? 7 : 9.2 });
       }
+      this.rooms.push({ i: i++, name: 'Ζωοδόχος Πηγή', kind: 'church', shop: false, x: -28, z: -542, w: 5.2, d: 9.4 }); // last, so that the others keep their depth
     } catch {}
   }
   // the ground does not change, so every player finds the same depth
@@ -161,12 +164,14 @@ export class Inside {
     const { en, mp } = this, rig = en.rig; if (!r || !en.city.heightData || rig.walk?.car) return;
     if (this.room) this.leave();
     if (!rig.walk) { const [x, z] = this.walk.clear(r.x, r.z); rig.startWalk(x, z, 0); } const w = rig.walk; if (!w) return;
-    this.home = { x: w.x, z: w.z, az: w.az }; w.sit = null; this.depth(r); this.room = r; this.w = w; build(this, r, HIGH);
-    Object.assign(w, { x: r.x + r.w / 2 - 1.5, z: r.z + r.d / 2 - .9, az: -28, pitch: 0, eye: r.y + 1.7, to: undefined });
-    en.only = new Set([...this.people.sets.map(s => s.mesh), this.mesh, this.sign, this.bag]); this.U.uRoom.value.set(r.x, r.y + HIGH - .2, r.z, 1);
+    this.home = { x: w.x, z: w.z, az: w.az }; w.sit = null; this.depth(r); this.room = r; this.w = w; const holy = r.kind === 'church'; holy ? church(this, r, FRAG) : build(this, r, HIGH);
+    Object.assign(w, { x: r.x + r.w / 2 - 1.5, z: r.z + r.d / 2 - .9, az: -28, pitch: 0, eye: r.y + 1.7, to: undefined }); if (holy) Object.assign(w, { x: r.x, az: 0 });
+    en.only = new Set([...this.people.sets.map(s => s.mesh), this.mesh, this.sign, this.bag]); this.U.uRoom.value.set(r.x, r.y + (holy ? 3.5 : HIGH - .2), r.z, 1);
     document.body.classList.add('indoors'); mp.mine = null; mp.reach = 1.2;
     if (r.shop) this.card.replaceChildren(...GOODS[r.kind].map(([mark, el, en]) => this.X('button', { type: 'button', onclick: () => this.buy(mp.t(el, en)) }, `${mark} ${mp.t(el, en)}`)));
-    mp.say(`${this.hour >= 12 ? mp.t('Καλησπέρα', 'Good evening') : mp.t('Καλημέρα', 'Good morning')}! ${r.shop ? mp.t('Πέρασε στον πάγκο.', 'Come to the counter.') : mp.t('Κάθισε όπου θέλεις.', 'Sit wherever you like.')}${this.told ? '' : mp.t(' (Φανταστικός χώρος)', ' (Invented room)')}`); this.told = true;
+    this.askB.textContent = holy ? '🕯️ ' + mp.t('Άναψε κερί', 'Light a candle') : '🛒 ' + mp.t('Τι θα πάρεις;', 'What would you like?');
+    if (holy) mp.say(mp.t('Το εκκλησάκι της Παναγίας. Μπορείς να ανάψεις ένα κερί.', 'The chapel of Panagia. You can light a candle.'));
+    else mp.say(`${this.hour >= 12 ? mp.t('Καλησπέρα', 'Good evening') : mp.t('Καλημέρα', 'Good morning')}! ${r.shop ? mp.t('Πέρασε στον πάγκο.', 'Come to the counter.') : mp.t('Κάθισε όπου θέλεις.', 'Sit wherever you like.')}${this.told ? '' : mp.t(' (Φανταστικός χώρος)', ' (Invented room)')}`); if (!holy) this.told = true;
     this.due = 0; this.frame();
   }
   // stay: they are already elsewhere
@@ -194,12 +199,13 @@ export class Inside {
     if (now < this.due) return; this.due = now + 200;
     this.near = null;
     if (w && !w.car && !r && !w.sit && en.city.heightData) { let best = REACH; for (const p of this.rooms) { const d = Math.hypot(p.x - w.x, p.z - w.z); if (d < best) { best = d; this.near = p; } } }
-    const at = !!r?.shop && w.z - r.z < -r.d / 2 + 3.9; if (!at) this.list.hidden = true;
+    const at = r?.stand ? Math.hypot(w.x - r.x - r.stand[0], w.z - r.z - r.stand[1]) < 2.2 : !!r?.shop && w.z - r.z < -r.d / 2 + 3.9; if (!at) this.list.hidden = true;
     this.inB.hidden = !this.near; this.askB.hidden = !at; this.outB.hidden = !r || !!w.sit;
     if (this.near) { const text = `${mp.t('Μπες μέσα', 'Go in')} · ${this.Y(this.near.name)}`; if (this.inB.title !== text) { this.inB.title = text; this.inB.setAttribute('aria-label', text); this.inB.textContent = '🚪 ' + mp.t('Μπες μέσα', 'Go in'); } }
   }
   // who else is there: somebody at the counter, and the regulars at some tables as the hour has it
   folk() {
+    if (this.room.kind === 'church') return;
     const { people, room: r, table, hour } = this, { me, off, kit, floor, wide } = people, most = [people.met.length, people.all.length, people.touched.length], now = performance.now();
     Object.assign(people, { me: null, off: null, floor: r.y, wide: [], kit: [...STAFF[r.kind], 0] });
     people.put(r.x - .6, r.z - r.d / 2 + 1.02, Math.PI + .25 * Math.sin(now / 5000), 0, 0, false, 4e6 + r.i, false);
