@@ -10,8 +10,19 @@ const rad = a => a * Math.PI / 180;
 
 export const feast = (now = new Date()) => { const [m, d] = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Nicosia', month: 'numeric', day: 'numeric' }).format(now).split('/').map(Number); return m === 12 || m === 1 && d <= 6; };
 
-// the swings that move and the slide, for who gets on them (fun.js): the bar they hang from, the way they face, their length
-export const GEAR = { swings: [], slides: [] };
+// what one may get on or sit on (fun.js): what moves, with the point it turns about, the way it faces and its length; the slides; the seats, with the height of the top. Those of the other files are put in as they are built
+export const GEAR = { gear: [], slides: [], seats: [],
+  // the bench of furniture.json: [x, y, bearing]
+  benches(list, city) { for (const [x, y, b] of list) { const a = b * Math.PI / 180; for (const s of [-.5, .5]) this.seats.push({ x: x + Math.cos(a) * s, z: -y + Math.sin(a) * s, y: city.height(x, -y) + .49, hd: a }); } },
+  // of yards.json: the bus shelters, the picnic tables, the garden chairs
+  yards(list, city) {
+    for (const [kind, x, y, , b, more] of list) {
+      const m = (b - 90) * Math.PI / 180, hd = b * Math.PI / 180, up = city.height(x, -y) + Number(more.find(t => t.startsWith('up='))?.slice(3) ?? 0), put = (u, v, h, turn, o) => this.seats.push({ x: x + Math.cos(m) * u - Math.sin(m) * v, z: -y + Math.sin(m) * u + Math.cos(m) * v, y: up + h, hd: hd + turn, ...o });
+      if (kind === 'shelter') for (const v of [-.7, 0, .7]) put(-.36, v, .475, 0, { wall: true });
+      if (kind === 'picnic') for (const u of [-.73, .73]) for (const v of [-.45, .45]) put(u, v, .473, u > 0 ? Math.PI : 0, { table: true });
+      if (kind === 'set') for (let i = 0; i < 4; i++) { const r = i * 1.5708 + .4; this.seats.push({ x: x + Math.cos(r) * .8, z: -y + Math.sin(r) * .8, y: up + .455, hd: r - Math.PI / 2, table: true }); }
+    }
+  } };
 class Maker {
   constructor(land, sheet) { this.land = land; this.sheet = sheet; this.P = []; this.N = []; this.C = []; this.T = []; this.solids = []; this.tops = []; this.turf = null; }
   // what follows stands at x, y and looks to the bearing; up: metres over the ground there
@@ -51,7 +62,8 @@ class Maker {
     this.quad(...q(z), [glow, 0, 0], TEXT, [x, y, z - 1], [[u0, v0], [u1, v0], [u1, v1], [u0, v1]]); if (back) this.quad(...q(z - .025), back, 0, [x, y, z + 1]);
   }
   solid(r, x = 0, z = 0) { const q = this.p([x, 0, z]); this.solids.push([q[0], q[2], r]); }
-  swing(x, h, l) { const { c } = this.F; GEAR.swings.push({ at: this.p([x, h, 0]), hd: Math.atan2(c[0], -c[2]), l }); }
+  gear(kind, p, l = 0, dir = this.F.c) { GEAR.gear.push({ kind, at: this.p(p), hd: Math.atan2(dir[0], -dir[2]), l }); }
+  seat(x, y, z, o) { const q = this.p([x, y, z]), { c } = this.F; GEAR.seats.push({ x: q[0], y: q[1], z: q[2], hd: Math.atan2(c[0], -c[2]), ...o }); }
   post(x, z, h, r = .035, col = STEEL) { this.turn(x, z, [[r, -.3], [r, h], [0, h]], col, 0, 7); }
 }
 const words = (lines, bg, fg, font = 'bold', edge = null) => (c, w, h) => {
@@ -107,7 +119,7 @@ function always(m) {
   flat([garden(2.9), garden(26.2), garden(26.2, 5.6), garden(2.9, 5.6)], [.62, .60, .54], PEBBLE, .12);
   const gabion = (a, b, h) => { const l = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.ceil(l / 2), dir = Math.atan2(b[0] - a[0], b[1] - a[1]) * 180 / Math.PI; for (let i = 0; i < n; i++) { const t = (i + .5) / n; m.at(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, dir + 90); m.box(-l / n / 2 - .01, l / n / 2 + .01, -.4, h, -.22, .22, [.43, .42, .40], GABION); if (i % 2) m.solid(.5); } };
   gabion(garden(2.9), garden(26.2), .55); gabion(garden(2.9), garden(2.9, 3), .5);
-  for (const x of [12.2, 14.8, 20.6]) { m.at(...garden(x), ROAD); m.box(-1.2, 1.2, .55, .61, -.24, .24, [.36, .14, .07]); } // seats on the stones
+  for (const x of [12.2, 14.8, 20.6]) { m.at(...garden(x), ROAD); m.box(-1.2, 1.2, .55, .61, -.24, .24, [.36, .14, .07]); for (const u of [-.7, 0, .7]) m.seat(u, .61, 0); } // seats on the stones
   for (const x of [5.6, 9, 17.6, 23.4]) { m.at(...garden(x, -.21), ROAD, .3); m.with(m.lean([0, 0, 0], 90), () => { m.turn(0, 0, [[.13, 0], [.17, .1], [.13, .1], [.1, .02], [0, .01]], CLAY, 0, 12); }); }
   for (let x = 3.4; x <= 26.3; x += 1.9) { m.at(...garden(x, 5.5), ROAD); m.box(-.05, .05, -.2, .85, -.05, .05, WHITE); if (x < 24.3) { m.bar([0, .75, 0], [.95, .55, 0], .02, WHITE); m.bar([.95, .55, 0], [1.9, .75, 0], .02, WHITE); } }
   for (const x of [10, 16.8, 23.3]) { m.at(...garden(x, 1), ROAD); m.turn(0, 0, [[.17, -.3], [.11, 6.2], [0, 6.2]], CONC, 0, 4); m.box(-.95, .95, 5.72, 5.84, .1, .2, [.28, .25, .22]); for (const s of [-.85, -.45, .45, .85]) m.turn(s, .15, [[.05, 5.84], [.07, 5.92], [.05, 6.02], [0, 6.04]], [.85, .85, .82], 0, 8); m.solid(.4); }
@@ -253,7 +265,7 @@ function meadow(m, K, kerb, col) {
 // up to STEP high, and with nothing on it, one can jump over it and stand on it
 const STEP = .7;
 function low(m, pts, h, fence = 0, col = [.46, .45, .42], how = 0, bare = !fence && h <= STEP) { for (let i = 1; i < pts.length; i++) { const a = pts[i - 1], b = pts[i], l = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.ceil(l / 2.5), dir = Math.atan2(b[0] - a[0], b[1] - a[1]) * 180 / Math.PI + 90; for (let k = 0; k < n; k++) { const t = (k + .5) / n, s = l / n / 2; m.at(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, dir); m.box(-s - .02, s + .02, -.4, h, -.1, .1, col, how); const from = m.solids.length; for (const x of [-s / 2, s / 2]) m.solid(s / 2 + .1, x); if (bare) { for (const q of m.solids.slice(from)) q.push(1); const p = m.p([-s, h, 0]), q = m.p([s, h, 0]); m.tops.push([p[0], p[2], q[0], q[2], p[1]]); } if (fence) { m.post(-s, 0, h + fence, .025); m.quad([-s, h, 0], [s, h, 0], [s, h + fence, 0], [-s, h + fence, 0], [.40, .41, .41], MESH, [0, 0, -1]); } } } }
-function bench(m, x, y, b, legs = STEEL) { m.at(x, y, b, .08); m.solid(.55); for (const s of [-.65, .65]) { m.bar([s, 0, -.15], [s, .42, -.15], .05, legs); m.bar([s, 0, .2], [s, .42, .2], .05, legs); m.bar([s, .42, -.18], [s, .85, -.3], .05, legs); } for (const z of [-.12, .04, .2]) m.box(-.85, .85, .42, .46, z - .065, z + .065, [.09, .05, .035]); for (const h of [.6, .78]) m.box(-.85, .85, h, h + .12, -.29, -.25, [.09, .05, .035]); }
+function bench(m, x, y, b, legs = STEEL) { m.at(x, y, b, .08); m.solid(.55); for (const s of [-.65, .65]) { m.bar([s, 0, -.15], [s, .42, -.15], .05, legs); m.bar([s, 0, .2], [s, .42, .2], .05, legs); m.bar([s, .42, -.18], [s, .85, -.3], .05, legs); } for (const z of [-.12, .04, .2]) m.box(-.85, .85, .42, .46, z - .065, z + .065, [.09, .05, .035]); for (const h of [.6, .78]) m.box(-.85, .85, h, h + .12, -.29, -.25, [.09, .05, .035]); for (const x of [-.42, .42]) m.seat(x, .46, .02); }
 function streetlamp(m, x, y, b, h = 5) { m.at(x, y, b, .05); m.solid(.15); m.post(0, 0, h, .06); m.bar([0, h - .4, 0], [0, h - .2, .9], .05, STEEL); m.box(-.12, .12, h - .24, h - .16, .7, 1.25, STEEL); m.box(-.09, .09, h - .26, h - .24, .75, 1.2, [1, .92, .75], GLOW); }
 
 // along the road from the olive block to the village
@@ -264,7 +276,7 @@ function drive(m) {
   // the bus stop at the main road: white sheets, blue posts, a round roof, a blue seat
   { const blue = [.05, .14, .46], white = [.74, .74, .71]; m.at(-69.8, -472.2, 18); m.box(-1.9, 1.9, -.3, .1, -.9, .95, CONC); for (const x of [-1.75, 1.75]) for (const z of [-.75, .75]) m.box(x - .05, x + .05, .1, 2.2, z - .05, z + .05, blue); m.box(-1.75, 1.75, .15, 2.15, -.78, -.74, white); for (let i = 0; i < 17; i++) m.box(-1.7 + i * .2, -1.66 + i * .2, .15, 2.15, -.73, -.71, [.60, .60, .58]);
     for (const x of [-1.75, 1.75]) { m.box(x - .02, x + .02, .15, 1.1, -.75, .75, white); m.box(x - .02, x + .02, 1.15, 2.15, -.75, -.1, white); m.box(x - .04, x + .04, 1.08, 1.16, -.75, .75, blue); m.box(x - .05, x + .05, 2.14, 2.24, -.8, .8, blue); } for (const z of [-.78, .78]) m.box(-1.8, 1.8, 2.14, 2.24, z - .04, z + .04, blue);
-    for (let i = 0; i < 12; i++) { const q = (k, x) => [x, 2.2 + Math.sin(k * .2618) * .62, Math.cos(k * .2618) * .92]; m.quad(q(i, -1.95), q(i + 1, -1.95), q(i + 1, 1.95), q(i, 1.95), [.62, .63, .62], 0, [0, 1.6, 0]); for (const x of [-1.8, 1.8]) m.quad([x, 2.2, 0], q(i, x), q(i + 1, x), [x, 2.2, 0], white, 0, [0, 2.3, 0]); } m.box(-.9, .9, .5, .56, -.62, -.2, blue); m.box(-.9, .9, .6, 1, -.68, -.63, blue); for (const x of [-.7, .7]) m.box(x - .04, x + .04, .1, .5, -.55, -.3, blue); for (const x of [-1.6, -.8, 0, .8, 1.6]) m.solid(.45, x, -.6); }
+    for (let i = 0; i < 12; i++) { const q = (k, x) => [x, 2.2 + Math.sin(k * .2618) * .62, Math.cos(k * .2618) * .92]; m.quad(q(i, -1.95), q(i + 1, -1.95), q(i + 1, 1.95), q(i, 1.95), [.62, .63, .62], 0, [0, 1.6, 0]); for (const x of [-1.8, 1.8]) m.quad([x, 2.2, 0], q(i, x), q(i + 1, x), [x, 2.2, 0], white, 0, [0, 2.3, 0]); } m.box(-.9, .9, .5, .56, -.62, -.2, blue); for (const x of [-.45, .45]) m.seat(x, .56, -.38, { wall: true }); m.box(-.9, .9, .6, 1, -.68, -.63, blue); for (const x of [-.7, .7]) m.box(x - .04, x + .04, .1, .5, -.55, -.3, blue); for (const x of [-1.6, -.8, 0, .8, 1.6]) m.solid(.45, x, -.6); }
   // the olives on the right: a low wall of concrete with a wire fence; then the panels of a building site
   low(m, [[-2, -409], [5.5, -396.2], [30.5, -377]], .5, 1.5); low(m, [[37, -372.8], [64.5, -351.4]], .04, 2);
   // the building site: boards round the footings, heaps of earth and stone
@@ -409,7 +421,7 @@ function block(m) {
   // the drinking fountain
   m.at(-271.6, -521.8, 262, .1); m.solid(.8); m.box(-.75, .75, -.3, 1.0, -.45, .55, [.68, .67, .63]); m.box(-.8, .8, 1.0, 1.07, -.05, .62, [.30, .27, .24]); m.box(-.62, .62, 1.0, 1.55, -.45, -.1, [.68, .67, .63]); for (const z of [-.45, -.1]) m.quad([-.62, 1.55, z], [.62, 1.55, z], [0, 2.05, z], [0, 2.05, z], [.68, .67, .63], 0, [0, 1.5, -.27]); for (const s of [-1, 1]) m.quad([s * .66, 1.52, -.48], [s * .66, 1.52, -.07], [0, 2.09, -.07], [0, 2.09, -.48], [.68, .67, .63], 0, [0, 1, -.27]); m.box(-.45, .45, 1.03, 1.075, .05, .5, [.10, .10, .11]); m.bar([0, 1.35, -.1], [0, 1.35, .08], .035, STEEL); m.bar([0, 1.35, .08], [0, 1.27, .08], .03, STEEL);
   // swings and the slide
-  m.at(-275.3, -537.6, 352, .04); { const h = 2.3, w = 1.65; for (const s of [-1, 1]) { m.solid(.3, s * w, .85); m.solid(.3, s * w, -.85); for (const z of [-1, 1]) m.bar([s * w * 1.08, -.1, z * .95], [s * w, h, 0], .09, [.62, .65, .68]); m.with({ ...m.F, a: m.F.c, c: m.F.a }, () => { for (let k = 0; k < 14; k++) { const p = i => [Math.cos(i * .4488) * .25, h + Math.sin(i * .4488) * .25, s * (w + .04)]; m.quad([0, h, s * (w + .04)], p(k), p(k + 1), [0, h, s * (w + .04)], [.55, .60, .66], 0, [0, h, 0]); } }); } m.bar([-w, h, 0], [w, h, 0], .1, [.62, .65, .68]); for (const x of [-.75, .75]) m.swing(x, h, h - .49); }
+  m.at(-275.3, -537.6, 352, .04); { const h = 2.3, w = 1.65; for (const s of [-1, 1]) { m.solid(.3, s * w, .85); m.solid(.3, s * w, -.85); for (const z of [-1, 1]) m.bar([s * w * 1.08, -.1, z * .95], [s * w, h, 0], .09, [.62, .65, .68]); m.with({ ...m.F, a: m.F.c, c: m.F.a }, () => { for (let k = 0; k < 14; k++) { const p = i => [Math.cos(i * .4488) * .25, h + Math.sin(i * .4488) * .25, s * (w + .04)]; m.quad([0, h, s * (w + .04)], p(k), p(k + 1), [0, h, s * (w + .04)], [.55, .60, .66], 0, [0, h, 0]); } }); } m.bar([-w, h, 0], [w, h, 0], .1, [.62, .65, .68]); for (const x of [-.75, .75]) m.gear('swing', [x, h, 0], h - .49); }
   m.at(-275.6, -530, 190, .04); GEAR.slides.push(m.F); { const red = [.50, .06, .04], side = (x, a, b) => m.quad([x, a[0], a[1]], [x, b[0], b[1]], [x, b[0] + .2, b[1]], [x, a[0] + .2, a[1]], red, 0, [0, 1, 0]), L = [[1.55, -.6], [1.3, -.25], [.45, .95], [.25, 1.35], [.2, 1.85]]; for (let i = 1; i < L.length; i++) { const a = L[i - 1], b = L[i]; m.quad([-.24, a[0], a[1]], [.24, a[0], a[1]], [.24, b[0], b[1]], [-.24, b[0], b[1]], [.60, .60, .60], 0, [0, -3, 0]); for (const x of [-.25, -.31, .25, .31]) side(x, a, b); for (const s of [-1, 1]) m.quad([s * .25, a[0] + .2, a[1]], [s * .31, a[0] + .2, a[1]], [s * .31, b[0] + .2, b[1]], [s * .25, b[0] + .2, b[1]], red); }
     for (const x of [-.36, .36]) { for (const z of [-.65, -1.2]) m.bar([x, -.1, z - (z < -1 ? 0 : 0)], [x, z < -1 ? 2.35 : 2.15, z], .06, [.10, .13, .13]); m.box(x - .02, x + .02, 1.6, 2.4, -1.15, -.55, [.20, .09, .05]); m.bar([x * .8, 0, -1.95], [x * .8, 1.5, -1.25], .05, [.10, .13, .13]); m.bar([x, .7, -1.85], [x, 2.35, -1.2], .035, [.10, .13, .13]); } m.box(-.36, .36, 1.5, 1.56, -1.25, -.55, IRON); for (let i = 1; i < 6; i++) m.box(-.29, .29, i * .25, i * .25 + .03, -1.97 + i * .118, -1.87 + i * .118, [.10, .13, .13]); m.box(.38, .41, 1.65, 2.3, -1.1, -.6, [.55, .58, .62]); m.solid(.6, 0, -.9); m.solid(.4, 0, .3); m.solid(.35, 0, 1.2); }
   // walls, fence, the two posts at the way in, the green shed
@@ -441,9 +453,9 @@ function oldcouncil(m) {
   const pad = (t0, t1, s0, s1, col, how, up) => { m.F = { o: [0, 0, 0], a: [1, 0, 0], b: [0, 1, 0], c: [0, 0, -1] }; const n = Math.ceil(t1 - t0), k = Math.ceil(s1 - s0), q = (i, j) => { const [x, y] = G(t0 + (t1 - t0) * i / n, s0 + (s1 - s0) * j / k); return [x, m.land(x, -y) + up, y]; }; for (let i = 0; i < n; i++) for (let j = 0; j < k; j++) m.quad(q(i, j), q(i + 1, j), q(i + 1, j + 1), q(i, j + 1), col, how, [27, -999, -42]); };
   pad(-5.3, 1.7, 1.2, 12.5, [.27, .055, .045], 0, .07); pad(4.5, 13, 1.6, 12.5, [.27, .055, .045], 0, .07); pad(1.7, 4.5, -.3, 12.5, [.42, .41, .38], 0, .08);
   const red = [.55, .05, .05], wood = [.17, .065, .04];
-  for (const [t, s] of [[-2.8, 7.5], [9.2, 8.6]]) { m.at(...G(t, s), 168.7, .06); for (const x of [-1.9, 1.9]) { for (const z of [-.95, .95]) { m.bar([x, -.1, z], [x, 2.35, 0], .13, wood); m.solid(.2, x, z); } for (let i = 0; i < 6; i++) { const a = i * 1.047; m.box(x - .07, x + .07, 2.42 + Math.sin(a) * .13 - .1, 2.42 + Math.sin(a) * .13 + .1, Math.cos(a) * .13 - .1, Math.cos(a) * .13 + .1, red); } } m.bar([-1.9, 2.36, 0], [1.9, 2.36, 0], .08, STEEL); for (const x of [-.85, .85]) m.swing(x, 2.36, 1.84); }
-  m.at(...G(6.8, 4.6), 200, .06); m.solid(.5); m.solid(.3, -1); m.solid(.3, 1); m.box(-.1, .1, 0, .45, -.1, .1, STEEL); m.bar([-1.6, .25, 0], [1.6, .75, 0], .13, wood); for (const s of [-1, 1]) { m.bar([s * 1.15, .5 + s * .18, 0], [s * 1.15, .85 + s * .18, 0], .04, STEEL); m.bar([s * 1.15, .85 + s * .18, -.18], [s * 1.15, .85 + s * .18, .18], .04, red); }
-  m.at(...G(-.2, 4.2), 150, .06); m.solid(.35); for (let i = 0; i < 24; i++) { const q = k => [Math.cos(k * 1.05) * .13, k * .019, Math.sin(k * 1.05) * .13]; m.bar(q(i), q(i + 1), .03, [.04, .08, .35]); } m.box(-.4, .4, .46, .54, -.12, .12, WHITE); m.box(.15, .2, .5, 1.0, -.14, .14, red); m.bar([.17, .85, -.24], [.17, .85, .24], .035, STEEL);
+  for (const [t, s] of [[-2.8, 7.5], [9.2, 8.6]]) { m.at(...G(t, s), 168.7, .06); for (const x of [-1.9, 1.9]) { for (const z of [-.95, .95]) { m.bar([x, -.1, z], [x, 2.35, 0], .13, wood); m.solid(.2, x, z); } for (let i = 0; i < 6; i++) { const a = i * 1.047; m.box(x - .07, x + .07, 2.42 + Math.sin(a) * .13 - .1, 2.42 + Math.sin(a) * .13 + .1, Math.cos(a) * .13 - .1, Math.cos(a) * .13 + .1, red); } } m.bar([-1.9, 2.36, 0], [1.9, 2.36, 0], .08, STEEL); for (const x of [-.85, .85]) m.gear('swing', [x, 2.36, 0], 1.84); }
+  m.at(...G(6.8, 4.6), 200, .06); m.solid(.5); m.solid(.3, -1); m.solid(.3, 1); m.box(-.1, .1, 0, .52, -.1, .1, STEEL); m.gear('seesaw', [0, .58, 0], 0, m.F.a);
+  m.at(...G(-.2, 4.2), 150, .06); m.solid(.35); m.gear('spring', [0, 0, 0], 0, m.F.a);
   bench(m, ...G(2.1, 8.2), 78, IRON); bench(m, ...G(4.1, 8.8), 258, IRON); bench(m, ...G(3.1, 11.6), 168.7, IRON); m.at(...G(-4.6, 13.5), 150); m.solid(.15); m.post(0, 0, 4.4, .05); m.box(-.3, .3, 4.4, 4.62, -.05, .08, IRON);
   // the two notices by the entrance
   m.at(...G(.95, -.16), 168.7); m.board([0, .85, 0], .8, .95, (c, w, h) => { words(['', '', '', 'ΑΠΑΓΟΡΕΥΕΤΑΙ', 'Η ΕΙΣΟΔΟΣ ΣΕ ΣΚΥΛΟΥΣ', 'DOGS ARE NOT ALLOWED'], '#f3f3f0', '#222')(c, w, h); c.fillStyle = '#111'; c.fillRect(w * .4, h * .22, w * .2, h * .09); c.fillRect(w * .57, h * .16, w * .08, h * .09); c.fillRect(w * .42, h * .28, w * .03, h * .1); c.fillRect(w * .55, h * .28, w * .03, h * .1); c.strokeStyle = '#c8102e'; c.lineWidth = w * .04; c.beginPath(); c.arc(w / 2, h * .27, w * .21, 0, 7); c.moveTo(w * .35, h * .15); c.lineTo(w * .65, h * .39); c.stroke(); });
@@ -528,7 +540,7 @@ export class Local {
     en.onFrame.push(() => {
       const now = Date.now(); if (now > due) { due = now + 30000; const is = feast(); if (is !== on) { on = is; en.sDirty = true; } }
       const p = en.rig.cam.position, d = Math.hypot(p.x - 500, p.z - 100, p.y - 330); still.visible = d < 6000; if (turf) turf.visible = still.visible; feasts.visible = on && d < 4500; this.on = on;
-      if (on && !this.asked && window.lb) { this.asked = true; import('./santa-bcbf7594.js').then(k => { this.santa = new k.Walk(window.lb); }).catch(() => {}); } this.santa?.frame(on); // Santa Claus walks from house to house on the same days
+      if (on && !this.asked && window.lb) { this.asked = true; import('./santa-5d3798ee.js').then(k => { this.santa = new k.Walk(window.lb); }).catch(() => {}); } this.santa?.frame(on); // Santa Claus walks from house to house on the same days
     });
   }
   // nobody walks through them

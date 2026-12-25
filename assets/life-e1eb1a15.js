@@ -1,4 +1,5 @@
 // What answers to the pointer: the building under it, the people of the village, and the match on the pitch. The engine is handed in by the main bundle.
+import { GEAR } from './local-23b2a0c2.js';
 const ACC = [.93, .42, .18], rnd = Math.random, clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 // the pitch of Kornos: its middle, the way along it and the way across, in metres of the map
 const hourAt = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Nicosia', hourCycle: 'h23', hour: '2-digit' });
@@ -434,7 +435,7 @@ export class Life {
       for (const [e, g] of [[a, -1], [b, 1]]) face(at(e, -1, -1), at(e, 1, -1), at(e, 1, 1), at(e, -1, 1), d.map(v => v * g), w);
     };
     for (let k = 0; k < S.parts; k++) {
-      const s0 = k * (S.len + S.gap), s1 = s0 + S.len, y = this.base(k), P = (s, b, h) => { const [x, z] = spot(s, b); return [x, y + h, z]; }, G = (s, b) => { const [x, z] = spot(s, b); return [x, H(x, z) - .1, z]; }, back = S.rows * S.deep, top = (S.rows - 1) * S.up + .45;
+      const s0 = k * (S.len + S.gap), s1 = s0 + S.len, y = this.base(k); for (let s = s0 + .6; s < s1 - .3; s += .9) { const [x, z] = spot(s, .4); GEAR.seats.push({ x, z, y: y + .455, hd: Math.atan2(S.sz, S.sx), wall: true, busy: () => !!this.game }); } const P = (s, b, h) => { const [x, z] = spot(s, b); return [x, y + h, z]; }, G = (s, b) => { const [x, z] = spot(s, b); return [x, H(x, z) - .1, z]; }, back = S.rows * S.deep, top = (S.rows - 1) * S.up + .45;
       for (let r = 0; r < S.rows; r++) {
         for (const o of [-.1, .07]) bar(P(s0, .42 + r * S.deep + o, r * S.up + .43), P(s1, .42 + r * S.deep + o, r * S.up + .43), .15, .05, WOOD);
         if (r) for (const o of [-.1, .07]) bar(P(s0, r * S.deep - .02 + o, r * S.up - .02), P(s1, r * S.deep - .02 + o, r * S.up - .02), .15, .05, WOOD);
@@ -494,6 +495,7 @@ export class Life {
         const p = arc(Math.PI * i / N), q = arc(Math.PI * (i + 1) / N); bar(at(0, ...p), at(0, ...q), 2 * h + .24, .035, WHITE);
         for (const a of [-h, h]) { const m = (p[0] + q[0]) / 2, w = Math.abs(q[0] - p[0]); box(a - .012, a + .012, m - w / 2, m + w / 2, 2.1, (p[1] + q[1]) / 2, WHITE); }
       }
+      for (let a = -2.8; a < 3; a += .8) { const [x, , z] = at(a, 1.08, 0); GEAR.seats.push({ x, z, y: y0 + .45, hd: Math.atan2(-PITCH.wx, PITCH.wz), wall: true, busy: () => !!this.game }); }
       box(-h + .1, h - .1, .92, 1.34, .39, .45, I); box(-h + .1, h - .1, 1.42, 1.47, .62, .98, I); for (const a of [-h + .4, 0, h - .4]) box(a - .03, a + .03, .98, 1.3, .04, .39, I);
       const s = H.u < 0 ? -1 : 1; // the bin, the bags, the crate with the bottles
       box(s * (h + 1) - .26, s * (h + 1) + .26, .9, 1.42, -.1, .74, BIN); box(s * (h + 1) - .29, s * (h + 1) + .29, .87, 1.45, .74, .8, LID);

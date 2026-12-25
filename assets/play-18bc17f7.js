@@ -323,7 +323,7 @@ export class Play {
       }
       const el = Math.max(-8, Math.min(70, 13 - w.pitch)) * RAD, far = 4.2;
       let free = far; // nearer when a wall stands between
-      for (let d = .4; d < far && !hub; d += .2) if ((this.rooms?.room ? (x, z) => this.rooms.wall(x, z) : this.walk.tall ?? rig.blocked)(w.x - sx * d * Math.cos(el), w.z - sz * d * Math.cos(el)) && Math.sin(el) * d < 4) { free = Math.max(.5, d - .35); break; }
+      for (let d = hub ? 1.2 : .4; d < far && (!hub || hub.walls); d += .2) if ((this.rooms?.room ? (x, z) => this.rooms.wall(x, z) : this.walk.tall ?? rig.blocked)(w.x - sx * d * Math.cos(el), w.z - sz * d * Math.cos(el)) && Math.sin(el) * d < 4) { free = Math.max(.5, d - .35); break; }
       const r = this.reach = Math.min(free, (this.reach ?? far) + (free - (this.reach ?? far)) * (dt ? 1 - Math.exp(-dt * 5) : 1)), x = w.x - sx * r * Math.cos(el), z = w.z - sz * r * Math.cos(el);
       const y = Math.max(w.eye + .1 + r * Math.sin(el), rig.h(x, z) + .4); cam.position.set(x, this.rooms?.room ? Math.min(y, this.rooms.room.y + 2.75) : y, z); cam.lookAt(w.x + sx * 1.5, w.eye - .45 - Math.tan(Math.max(0, w.pitch) * -RAD) * 1.5, w.z + sz * 1.5);
     };
@@ -336,7 +336,7 @@ export class Play {
     if (!this.back || this.reach < 1.1) return; // too near a wall: from the eyes again
     const { me, wide, kit, floor, off } = people, all = people.all.length;
     people.me = people.off = null; people.wide = []; people.floor = w.eye - 1.73; people.kit = this.kit(this.n, this.look);
-    if (w.sit?.up) { people.floor = w.sit.y; people.put(w.x, w.z, w.sit.hd, 1, performance.now() / 160, false, IDS + this.n, false); } else if (w.sit) { people.floor = w.sit.y ?? this.rooms?.room?.y ?? null; this.seated(w.sit.x, w.sit.z, w.sit.hd, this.n, this.table?.eating(w.sit.item, w.sit.since), w.sit.item === 39); } else people.put(w.x, w.z, w.az * RAD, m.sp > 6 ? 1.4 : m.sp > .3 ? 1 : 0, m.ph, false, IDS + this.n, false);
+    if (w.sit?.up) { people.floor = w.sit.y; people.put(w.sit.x, w.sit.z, w.sit.hd, w.sit.fly ? 1.4 : 1, w.sit.fly ? .9 : performance.now() / 160, false, IDS + this.n, false); } else if (w.sit) { people.floor = w.sit.y ?? this.rooms?.room?.y ?? null; this.seated(w.sit.x, w.sit.z, w.sit.hd, this.n, this.table?.eating(w.sit.item, w.sit.since), w.sit.item === 39); } else people.put(w.x, w.z, w.az * RAD, m.sp > 6 ? 1.4 : m.sp > .3 ? 1 : 0, m.ph, false, IDS + this.n, false);
     Object.assign(people, { me, wide, kit, floor, off }); people.all.length = all;
   }
   // on a chair; with something to eat or drink the hand goes to the mouth (2.5 in the shader); on the slide the legs are straight (2.2)

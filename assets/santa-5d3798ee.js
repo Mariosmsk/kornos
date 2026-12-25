@@ -213,6 +213,8 @@ function child([, girl, coat, low, hat, hatc, scarf, hair, dark, has]) {
 const SONGS = /*SONGS*/{"kalanta1":{"len":35.23,"lines":[[0.35,"Καλήν εσπέραν άρχοντες"],[4.3,"κι αν ει, κι αν είναι ορισμός σας"],[8.77,"Χριστού την θείαν γέννησιν"],[12.72,"να πω, να πω στ αρχοντικό σας"],[17.19,"Χριστός γεννάται σήμερον"],[21.14,"εν Βη, εν Βηθλεέμ τη πόλει"],[25.61,"οι ουρανοί αγάλλονται"],[29.56,"χαίρει, χαίρει η φύσις όλη"]],"v":"7495198c"},"kalanta2":{"len":35.57,"lines":[[0.35,"Αρχιμηνιά κι αρχιχρονιά"],[4.64,"ψιλή μου δεντρολιβανιά"],[8.65,"κι αρχή, κι αρχή καλός μας χρόνος"],[12.94,"εκκλησιά, εκκλησιά με τ άγιο θρόνος"],[17.49,"Αρχή που βγήκεν ο Χριστός"],[21.78,"άγιος και πνευματικός"],[25.8,"στη γη, στη γη να περπατήσει"],[30.08,"και να μας, και να μας καλοκαρδίσει"]],"v":"be3c64a9"},"kalanta3":{"len":28.22,"lines":[[0.35,"Σήμερα τα φώτα κι ο φωτισμός"],[3.68,"κι η χαρά μεγάλη κι ο αγιασμός"],[7.02,"Σήμερα τα φώτα κι ο φωτισμός"],[10.35,"κι η χαρά μεγάλη κι ο αγιασμός"],[13.68,"Καλημέρα"],[15.35,"καλημέρα"],[16.74,"καλή σου μέρα αφέντη με την κυρά"],[20.35,"Καλημέρα"],[22.02,"καλημέρα"],[23.41,"καλή σου μέρα αφέντη με την κυρά"]],"v":"ff3b2971"}};
 // which carol is sung: of Christmas, from the 26th of the New Year, from 2 January of the Epiphany
 const carol = now => { const [m, d] = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Nicosia', month: 'numeric', day: 'numeric' }).format(now).split('/').map(Number); return m === 1 ? d < 2 ? 'kalanta2' : 'kalanta3' : m === 12 && d > 25 ? 'kalanta2' : 'kalanta1'; };
+// they sing from five in the morning until midnight, by the clock of the village
+const awake = now => +new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Nicosia', hour: '2-digit', hourCycle: 'h23' }).format(now) >= 5;
 const HZ = 15, HEAR = 24, AWAY = 50;
 export class Kids {
   started = null; name = ''; c = [0, 0]; y = 0; line = '';
@@ -286,7 +288,7 @@ export class Walk {
     this.way = pairs(TOUR.way); this.houses = TOUR.houses.map(([s, x, z, nx, nz, base, tall, turn, ring]) => ({ s, x, z, nx, nz, base, tall, turn, ring: pairs(ring) }));
     const eye = f => { const v = rig.cam.position.clone(); return () => { const q = this.on && f(); return q ? v.set(...q) : null; }; };
     const go = (text, title, eyes, dist, dt) => { const b = X('button', { type: 'button', title, 'aria-label': title, 'aria-pressed': 'false', onclick: () => { b.blur(); if (rig.follow === eyes) { rig.follow = null; return; } const v = eyes(); if (!v) return; rig.snap({ x: v.x, z: v.z, dist, tilt: 38 }); rig.startFollow(eyes); } }, text); return { b, eyes }; };
-    this.goes = [go(t('🎅 Άγιος Βασίλης', '🎅 Santa'), t('Πού είναι ο Άγιος Βασίλης;', 'Where is Santa?'), eye(() => s.now && [s.now.x, s.y + 1, s.now.z]), 46), go(t('🎶 Κάλαντα', '🎶 Carols'), t('Πού λένε τα κάλαντα;', 'Where are the carol singers?'), eye(() => this.end && [k.c[0], k.y + .8, k.c[1]]), 50)];
+    this.goes = [go(t('🎅 Άγιος Βασίλης', '🎅 Santa'), t('Πού είναι ο Άγιος Βασίλης;', 'Where is Santa?'), eye(() => s.now && [s.now.x, s.y + 1, s.now.z]), 46), go(t('🎶 Κάλαντα', '🎶 Carols'), t('Πού λένε τα κάλαντα;', 'Where are the carol singers?'), eye(() => this.end && this.out && [k.c[0], k.y + .8, k.c[1]]), 50)];
     // who presses on him hears him laugh
     this.said = X('div', { class: 'said', hidden: true }, t('Χο! Χο! Χο! Χρόνια πολλά!', 'Ho! Ho! Ho! Season’s greetings!')); document.getElementById('ui').append(this.said);
     addEventListener('click', ev => { if (ev.target !== lb.e.canvas || rig.wasDrag || !this.on || !this.hits(ev.clientX, ev.clientY)) return; ev.stopImmediatePropagation(); this.hoho(); }, true);
@@ -315,7 +317,8 @@ export class Walk {
     const now = Date.now() / 1000, t = now % this.end, a = s.at(t), c = rig.cam.position, far = (x, z) => Math.hypot(c.x - x, c.z - z), near = !e.only && far(a[0], a[1]) < 1400; if (near) s.set(t); else s.now = { x: a[0], z: a[1], h: a[2] }, s.y = s.ground(a[0], a[1]); s.show(near);
     { const p = near && s.laugh != null && s.clock() - s.laugh < 4.2 && lb.life.at(a[0], a[1], 2.5); this.said.hidden = !p; if (p) this.said.style.transform = `translate(${Math.round(p[0])}px,${Math.round(p[1])}px) translate(-50%,-100%)`; }
     // the children are at the other end of the round
-    const u = (now + k.end / 2) % k.end, [x, z] = k.centre(u), by = !e.only && far(x, z) < 900, w = rig.walk, d = w ? Math.hypot(w.x - x, w.z - z) : Math.hypot(rig.pose.x - x, rig.pose.z - z) + Math.max(0, rig.pose.dist - 60) * .5;
+    if (now > (this.told ?? 0)) { this.told = now + 10; this.out = awake(new Date()); this.goes[1].b.hidden = !this.out; }
+    const u = (now + k.end / 2) % k.end, [x, z] = k.centre(u), by = this.out && !e.only && far(x, z) < 900, w = rig.walk, d = w ? Math.hypot(w.x - x, w.z - z) : Math.hypot(rig.pose.x - x, rig.pose.z - z) + Math.max(0, rig.pose.dist - 60) * .5;
     if (by) { k.listen(d, true); k.set(u); k.mesh.visible = true; k.words(); } else if (k.mesh.visible) k.show(false);
     // one light for both: it goes to those who are nearer to what is looked at
     const f = rig.focus, q = w ?? f, kids = by && Math.hypot(q.x - x, q.z - z) < Math.hypot(q.x - a[0], q.z - a[1]); if (e.night <= .25 || !(near || by)) s.shine(0); else if (kids) s.shine(.32, [x, k.y + 2.2, z]); else s.shine(near ? .3 : 0);
