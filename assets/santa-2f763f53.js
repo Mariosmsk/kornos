@@ -262,6 +262,7 @@ export class Kids {
   listen(d, near) {
     const { sound } = this.lb, now = performance.now() / 1000, c = sound.c, live = !!sound.playing;
     if (this.started != null && (d > AWAY || !near)) return this.hush();
+    if (this.started != null && !this.src && live && !this.deaf) this.started = null; // the sound came on after they had begun: from the start, aloud
     if (this.started != null && this.sung < 0) { this.stop(); this.rest = now + 5; }
     if (this.started == null && near && d < HEAR && now > (this.rest ?? 0)) {
       const name = carol(new Date()); if (!SONGS[name]) return; this.name = name;
@@ -287,7 +288,9 @@ export class Walk {
     this.lb = lb; lb.santa = this; const { X } = lb.life, t = lb.life.t.bind(lb.life), s = this.santa = new Santa(lb), k = this.kids = new Kids(lb, s), rig = lb.e.rig, pairs = l => Array.from({ length: l.length / 2 }, (_, i) => [l[i * 2] / 10, l[i * 2 + 1] / 10]);
     this.way = pairs(TOUR.way); this.houses = TOUR.houses.map(([s, x, z, nx, nz, base, tall, turn, ring]) => ({ s, x, z, nx, nz, base, tall, turn, ring: pairs(ring) }));
     const eye = f => { const v = rig.cam.position.clone(); return () => { const q = this.on && f(); return q ? v.set(...q) : null; }; };
-    const go = (text, title, eyes, dist, dt) => { const b = X('button', { type: 'button', title, 'aria-label': title, 'aria-pressed': 'false', onclick: () => { b.blur(); if (rig.follow === eyes) { rig.follow = null; return; } const v = eyes(); if (!v) return; rig.snap({ x: v.x, z: v.z, dist, tilt: 38 }); rig.startFollow(eyes); } }, text); return { b, eyes }; };
+    // on an iPhone set to silent the page is mute: who asks for the carols or for Santa hears them all the same
+    const loud = this.loud = on => { try { if (navigator.audioSession) navigator.audioSession.type = on ? 'playback' : 'auto'; } catch { /* not there */ } };
+    const go = (text, title, eyes, dist, dt) => { const b = X('button', { type: 'button', title, 'aria-label': title, 'aria-pressed': 'false', onclick: () => { b.blur(); if (rig.follow === eyes) { rig.follow = null; loud(false); return; } const v = eyes(); if (!v) return; loud(true); rig.snap({ x: v.x, z: v.z, dist, tilt: 38 }); rig.startFollow(eyes); } }, text); return { b, eyes }; };
     this.goes = [go(t('🎅 Άγιος Βασίλης', '🎅 Santa'), t('Πού είναι ο Άγιος Βασίλης;', 'Where is Santa?'), eye(() => s.now && [s.now.x, s.y + 1, s.now.z]), 46), go(t('🎶 Κάλαντα', '🎶 Carols'), t('Πού λένε τα κάλαντα;', 'Where are the carol singers?'), eye(() => this.end && this.out && [k.c[0], k.y + .8, k.c[1]]), 50)];
     // who presses on him hears him laugh
     this.said = X('div', { class: 'said', hidden: true }, t('Χο! Χο! Χο! Χρόνια πολλά!', 'Ho! Ho! Ho! Season’s greetings!')); document.getElementById('ui').append(this.said);
