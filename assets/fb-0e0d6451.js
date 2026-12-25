@@ -224,7 +224,7 @@ export const Fb = {
   // a small card over the building where something will take place; a press opens it
   get cards() { try { return localStorage.getItem('lb.pins') !== 'false'; } catch { return true; } },
   pins({ X, en, app, ...rest }) { this.X = X; this.en = en; this.mark(app); return this.pins_({ X, en, app, ...rest }); },
-  pins_({ X, en, app, rig, share, at: place, frames }) {
+  pins_({ X, en, app, rig, share, way, at: place, frames }) {
     let one = null; // with the cards off: what they chose in the list
     addEventListener('lb:pins', () => { next = 0; one = null; });
     const all = new Map(), tz = 'Asia/Nicosia', lang = en ? 'en-GB' : 'el-GR', fmt = (t, o) => new Date(t).toLocaleString(lang, { timeZone: tz, ...o }), day = t => Math.floor((t + off(t)) / 864e5);
@@ -233,7 +233,7 @@ export const Fb = {
     const shut = () => { fold(); if (one) { one = null; next = 0; } };
     const make = p => {
       const time = X('b', { class: 'full' }), day = X('b', { class: 'day' }), ic = /^\p{Extended_Pictographic}\uFE0F?/u.exec(p.short)?.[0] ?? '📌', name = p.short.startsWith(ic) ? p.short.slice(ic.length).trim() : p.short, head = X('button', { type: 'button', title: name, 'aria-label': name, 'aria-expanded': 'false', onclick: () => { const on = !el.classList.contains('open'); fold(); if (!on) { one = null; next = 0; } el.classList.toggle('open', on); head.setAttribute('aria-expanded', String(on)); } }, X('span', { class: 'ic' }, ic), X('span', { class: 'tt' }, name), time, day);
-      const el = X('div', { class: 'evpin', hidden: true }, head, X('div', { class: 'evmore' }, X('button', { type: 'button', class: 'evx', 'aria-label': en ? 'Close' : 'Κλείσιμο', onclick: shut }, '×'), X('p', {}, fmt(p.start, { weekday: 'long', day: 'numeric', month: 'long', ...p.day ? {} : { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' } })), p.where ? X('p', {}, p.where) : null, p.info ? X('p', { class: 'info' }, p.info) : null, p.sub ? X('p', { class: 'quiet' }, p.sub) : null, p.href ? X('a', { href: p.href, target: '_blank', rel: 'noopener noreferrer' }, en ? 'On Facebook ↗' : 'Στο Facebook ↗') : null, share && X('button', { type: 'button', class: 'evshare', onclick: () => share(p) }, en ? 'Share' : 'Κοινοποίηση')), X('i', {}), X('u', {}));
+      const el = X('div', { class: 'evpin', hidden: true }, head, X('div', { class: 'evmore' }, X('button', { type: 'button', class: 'evx', 'aria-label': en ? 'Close' : 'Κλείσιμο', onclick: shut }, '×'), X('p', {}, fmt(p.start, { weekday: 'long', day: 'numeric', month: 'long', ...p.day ? {} : { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' } })), p.where ? X('p', {}, p.where) : null, p.info ? X('p', { class: 'info' }, p.info) : null, p.sub ? X('p', { class: 'quiet' }, p.sub) : null, p.href ? X('a', { href: p.href, target: '_blank', rel: 'noopener noreferrer' }, en ? 'On Facebook ↗' : 'Στο Facebook ↗') : null, way?.(p), share && X('button', { type: 'button', class: 'evshare', onclick: () => share(p) }, en ? 'Share' : 'Κοινοποίηση')), X('i', {}), X('u', {}));
       el.time = time; el.day = day; document.getElementById('ui').prepend(el); all.set(p, el); return el;
     };
     this.fold = fold; this.show = p => { one = p; next = 0; const el = all.get(p) ?? make(p); fold(p); el.classList.add('open'); el.firstChild.setAttribute('aria-expanded', 'true'); if (rig.walk) return; { const a = rig.goal.az * Math.PI / 180, d = 18; rig.flyTo({ x: p.x + Math.sin(a) * d, z: p.z - Math.cos(a) * d, dist: 420, tilt: 48 }, 2); } };
