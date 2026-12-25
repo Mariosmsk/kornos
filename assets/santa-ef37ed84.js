@@ -292,6 +292,8 @@ export class Walk {
     const loud = this.loud = on => { try { if (navigator.audioSession) navigator.audioSession.type = on ? 'playback' : 'auto'; } catch { /* not there */ } };
     const go = (text, title, eyes, dist, dt) => { const b = X('button', { type: 'button', title, 'aria-label': title, 'aria-pressed': 'false', onclick: () => { b.blur(); if (rig.follow === eyes) { rig.follow = null; loud(false); return; } const v = eyes(); if (!v) return; loud(true); rig.snap({ x: v.x, z: v.z, dist, tilt: 38 }); rig.startFollow(eyes); } }, text); return { b, eyes }; };
     this.goes = [go(t('🎅 Άγιος Βασίλης', '🎅 Santa'), t('Πού είναι ο Άγιος Βασίλης;', 'Where is Santa?'), eye(() => s.now && [s.now.x, s.y + 1, s.now.z]), 46), go(t('🎶 Κάλαντα', '🎶 Carols'), t('Πού λένε τα κάλαντα;', 'Where are the carol singers?'), eye(() => this.end && this.out && [k.c[0], k.y + .8, k.c[1]]), 50)];
+    // who asks for the carols wants to hear them: if the sound was turned off it comes on, as with its own button
+    this.goes[1].b.addEventListener('click', () => { if (rig.follow === this.goes[1].eyes && !lb.sound.on) document.getElementById('b-sound')?.click(); });
     // who presses on him hears him laugh
     this.said = X('div', { class: 'said', hidden: true }, t('Χο! Χο! Χο! Χρόνια πολλά!', 'Ho! Ho! Ho! Season’s greetings!')); document.getElementById('ui').append(this.said);
     addEventListener('click', ev => { if (ev.target !== lb.e.canvas || rig.wasDrag || !this.on || !this.hits(ev.clientX, ev.clientY)) return; ev.stopImmediatePropagation(); this.hoho(); }, true);

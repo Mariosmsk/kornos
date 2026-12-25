@@ -540,7 +540,7 @@ export class Local {
     en.onFrame.push(() => {
       const now = Date.now(); if (now > due) { due = now + 30000; const is = feast(); if (is !== on) { on = is; en.sDirty = true; } }
       const p = en.rig.cam.position, d = Math.hypot(p.x - 500, p.z - 100, p.y - 330); still.visible = d < 6000; if (turf) turf.visible = still.visible; feasts.visible = on && d < 4500; this.on = on;
-      if (on && !this.asked && window.lb) { this.asked = true; import('./santa-2f763f53.js').then(k => { this.santa = new k.Walk(window.lb); }).catch(() => {}); } this.santa?.frame(on); // Santa Claus walks from house to house on the same days
+      if (on && !this.asked && window.lb) { this.asked = true; import('./santa-ef37ed84.js').then(k => { this.santa = new k.Walk(window.lb); }).catch(() => {}); } this.santa?.frame(on); // Santa Claus walks from house to house on the same days
     });
   }
   // nobody walks through them

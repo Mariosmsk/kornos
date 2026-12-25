@@ -1,7 +1,7 @@
 // © 2026 Marios S. Kyriakou. All rights reserved.
 // The playgrounds and the benches: swings, seesaws, spring riders and the slide, and every seat where one may rest. Whoever walks near one may get on.
 // It is a seat that moves, or stands still, so the other players see it as they see a chair (table.js, play.js).
-import { GEAR } from './local-cc120146.js';
+import { GEAR } from './local-8c1c331d.js';
 const RAD = Math.PI / 180, SIDE = ['a', 'd'], MORE = ['w', 'arrowup'], LESS = ['s', 'arrowdown'];
 const HIP = .46, NEAR = 2.2; // from the feet of who sits to the seat; metres
 const tone = c => { const g = (c[0] * .3 + c[1] * .6 + c[2] * .1) * .26; return c.map(v => (v * .74 + g) * .92); }; // as local.js paints
