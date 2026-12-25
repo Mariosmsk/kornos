@@ -106,7 +106,7 @@ function build(o, r, HIGH) {
 // (the chapel of Panagia is made in church.js, after the real one)
 // Inside the shops: a room for each coffee shop, restaurant and shop of the village. Whoever walks by its door goes in, sits and orders (table.js); players in the same room see each other (play.js).
 // The rooms are invented, no real shop looks like this. Each one lies far under its own building, at its own depth, so the place of a player says which room it is.
-const REACH = 15, DEEP = 45, STEP = 8, HIGH = 3.05;
+const REACH = 15, CLOSE = 3.5, INNER = 8, DEEP = 45, STEP = 8, HIGH = 3.05;
 const KINDS = [['pharmacy', /^Φαρμακείο/], ['bakery', /^Φούρνος/], ['pottery', /^Αγγειοπλαστείο/], ['market', /μάρκετ|^Υπεραγορά|^Περίπτερο/], ['pizza', /^Πιτσαρία/], ['cafe', /^Καφέ$|^Σωματείο/], ['grill', /^Καφέ και|^Σουβλάκια|^Εστιατόριο|^Φαγητό στο χέρι/]];
 // what one asks for over the counter of a shop. Of the pharmacy only plain things, never a medicine
 const GOODS = {
@@ -186,6 +186,12 @@ export class Inside {
     const { bag, mp } = this; this.list.hidden = true; bag.visible = true; clearTimeout(this.gone); this.gone = setTimeout(() => { bag.visible = false; }, 15000);
     mp.sound.blip(1250, 900, .07, .06, 0, 'triangle'); mp.say(`${mp.t('Ορίστε', 'Here you are')}: ${what}. ${mp.t('Να είσαι καλά!', 'Take care!')}`);
   }
+  // from where one stands to the wall of a shop, in metres; Infinity where what stands between is something else
+  gap(p, w) {
+    const x = p.x - w.x, z = p.z - w.z, d = Math.hypot(x, z); if (d > REACH) return Infinity;
+    for (let s = .25; s < d; s += .25) if (this.walk.hit(w.x + x / d * s, w.z + z / d * s)) return d - s > INNER ? Infinity : s;
+    return d;
+  }
   solid(x, z) {
     const r = this.room, a = x - r.x, b = z - r.z;
     return Math.abs(a) > r.w / 2 - .12 || Math.abs(b) > r.d / 2 - .12 || r.solid.some(([x0, z0, x1, z1]) => a > x0 && a < x1 && b > z0 && b < z1);
@@ -198,7 +204,7 @@ export class Inside {
     if (r) { w.to = undefined; en.city.group.visible = false; en.night = en.soft = en.flash = 0; en.exposure = 1; }
     if (now < this.due) return; this.due = now + 200;
     this.near = null;
-    if (w && !w.car && !r && !w.sit && en.city.heightData) { let best = REACH; for (const p of this.rooms) { const d = Math.hypot(p.x - w.x, p.z - w.z); if (d < best) { best = d; this.near = p; } } }
+    if (w && !w.car && !r && !w.sit && en.city.heightData) { let best = CLOSE; for (const p of this.rooms) { const d = this.gap(p, w); if (d <= best) { best = d; this.near = p; } } }
     const at = r?.stand ? Math.hypot(w.x - r.x - r.stand[0], w.z - r.z - r.stand[1]) < 2.2 : !!r?.shop && w.z - r.z < -r.d / 2 + 3.9; if (!at) this.list.hidden = true;
     this.inB.hidden = !this.near; this.askB.hidden = !at; this.outB.hidden = !r || !!w.sit;
     if (this.near) { const text = `${mp.t('Μπες μέσα', 'Go in')} · ${this.Y(this.near.name)}`; if (this.inB.title !== text) { this.inB.title = text; this.inB.setAttribute('aria-label', text); this.inB.textContent = '🚪 ' + mp.t('Μπες μέσα', 'Go in'); } }
