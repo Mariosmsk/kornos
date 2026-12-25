@@ -5,6 +5,7 @@ if (spot || see) { here.searchParams.delete('see'); here.searchParams.delete('p'
 const wait = ms => new Promise(r => setTimeout(r, ms)), brief = s => { let h = 2166136261; for (const c of String(s)) h = Math.imul(h ^ c.codePointAt(0), 16777619); return (h >>> 0).toString(36); };
 const ICON = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3.500M7.500 7.500L12 3l4.500 4.500M5 12v7.500h14V12"/></svg>';
 let o, en, pin = null;
+const cards = new Set(); fetch('./s/list.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : []).then(l => l.forEach(i => cards.add(i))).catch(() => {});
 const t = (el, e) => en ? e : el;
 
 export const Share = {
@@ -18,7 +19,8 @@ export const Share = {
     try { await navigator.clipboard.writeText(url); ok = true; } catch { const a = document.createElement('textarea'); a.value = url; a.style.cssText = 'position:fixed;opacity:0'; document.body.append(a); a.select(); try { ok = document.execCommand('copy'); } catch {} a.remove(); }
     o.app.say(ok ? t('Το link αντιγράφηκε. Κάνε επικόλληση όπου θέλεις να το στείλεις.', 'The link is copied. Paste it wherever you want to send it.') : t('Δεν αντιγράφηκε. Δοκίμασε ξανά.', 'It was not copied. Try again.'));
   },
-  post(p) { return this.send(this.link({ see: 'post~' + brief(p.id), p: this.p(p.x, p.z) })); },
+  // an event that has a page of its own (s/, made by .build/cards.mjs) goes with its picture and its title
+  post(p) { const id = brief(p.id); return this.send(cards.has(id) ? new URL(`s/${id}.html`, document.baseURI).href : this.link({ see: 'post~' + id, p: this.p(p.x, p.z) })); },
   // the button at the head of a panel; nothing for what moves or has no place
   btn(app) {
     const s = app.sel; if (!o || !s) return null;
