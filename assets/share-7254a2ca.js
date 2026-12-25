@@ -4,7 +4,7 @@ const here = new URL(location.href), see = here.searchParams.get('see') ?? '', s
 if (spot || see) { here.searchParams.delete('see'); here.searchParams.delete('p'); history.replaceState(null, '', here); }
 const wait = ms => new Promise(r => setTimeout(r, ms)), brief = s => { let h = 2166136261; for (const c of String(s)) h = Math.imul(h ^ c.codePointAt(0), 16777619); return (h >>> 0).toString(36); };
 const ICON = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3.500M7.500 7.500L12 3l4.500 4.500M5 12v7.500h14V12"/></svg>';
-let o, en, pin = null, was = false, tapped = 0, free = () => false, press = () => false;
+let o, en, pin = null, free = () => false, press = () => false;
 const cards = new Set(); fetch('./s/list.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : []).then(l => l.forEach(i => cards.add(i))).catch(() => {});
 const t = (el, e) => en ? e : el;
 
@@ -30,8 +30,6 @@ export const Share = {
     if (!at?.every(Number.isFinite)) return parts;
     const i = parts.findIndex(e => e.tagName === 'H2') + 1 || parts.length; return [...parts.slice(0, i), this.way(...at, 'wayto'), ...parts.slice(i)];
   },
-  // a click on bare ground, with nothing open that it would close: the pin. The second click of a double one is for the zoom
-  tap(e) { if (was || !free() || e.detail > 1) return; clearTimeout(tapped); tapped = setTimeout(() => { if (!o.app.sel) press(e.clientX, e.clientY); }, 320); },
   // the button at the head of a panel; nothing for what moves or has no place
   btn(app) {
     const s = app.sel; if (!o || !s) return null;
@@ -61,7 +59,6 @@ export const Share = {
     press = (cx, cy) => { if (!free()) return false; const ray = rig.ray(cx, cy), g = o.city.ground(ray), at = ray.origin, house = o.city.pick(ray)?.point, q = house && (!g || at.distanceTo(house) < at.distanceTo(g)) ? house : g; if (!q || Math.hypot(q.x, q.z) > 4e4) return false; app.select(null); this.put(q.x, q.z); return true; };
     // the right button turns the map too: only a press that did not move is meant for the pin. A finger rests for half a second
     canvas.addEventListener('contextmenu', e => { e.preventDefault(); if (e.pointerType !== 'touch' && !finger && !rig.wasDrag) press(e.clientX, e.clientY); });
-    addEventListener('pointerdown', () => { was = !!pin || !!app.sel || !!document.querySelector('.evpin.open'); }, true); canvas.addEventListener('dblclick', () => clearTimeout(tapped), true);
     let timer = 0, finger = 0; const off = () => clearTimeout(timer);
     canvas.addEventListener('pointerdown', e => { off(); if (e.pointerType === 'mouse') { finger = 0; return; } finger = 1; if (!e.isPrimary) return; const { clientX: x, clientY: y } = e; timer = setTimeout(() => { if (rig.wasDrag || !press(x, y)) return; rig.moved = 99; navigator.vibrate?.(15); }, 550); });
     for (const k of ['pointerup', 'pointercancel']) canvas.addEventListener(k, off);
