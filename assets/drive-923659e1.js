@@ -1,4 +1,4 @@
-// Driving: one car of the visitor's own on the roads of the map. The engine, the roads and the traffic are handed in by the main bundle.
+// Driving: one car of the visitor's own on the roads of the map and over the fields. The engine, the roads and the traffic are handed in by the main bundle.
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), RAD = Math.PI / 180;
 const turn = a => ((a + 180) % 360 + 360) % 360 - 180;
 // the five shapes of the street cars: half length, half width, wheelbase, eye of the bonnet view (height, forward), pull
@@ -99,8 +99,6 @@ export class Drive {
     return best;
   }
   tar(x, z) { if (this.walk.paved(x, z)) return true; const n = this.nearest(x, z); return !!n && n.d < n.w / 2 + .6; }
-  // where the car may go: the road and a little of its shoulder, so that a corner can be cut; anywhere while jars are hunted
-  open(x, z) { if (this.free) return true; if (this.walk.paved(x, z)) return true; const n = this.nearest(x, z); return !!n && n.d < n.w / 2 + 2.2; }
   // a house; where the map draws a road over the edge of one, the road stays open
   wall(x, z) {
     if (!this.walk.hit(x, z)) return false;
@@ -326,25 +324,19 @@ export class Drive {
     if (this.stuck(this.x, this.z, yaw) <= was) this.yaw = yaw;
     else for (const q of [.15, -.15, .3, -.3]) { // a corner of the car is at a wall: shift it aside and turn
       const x = this.x + Math.cos(yaw * RAD) * q, z = this.z + Math.sin(yaw * RAD) * q;
-      if (this.stuck(x, z, yaw) <= was && this.open(x, z)) { this.x = x; this.z = z; this.yaw = yaw; break; }
+      if (this.stuck(x, z, yaw) <= was) { this.x = x; this.z = z; this.yaw = yaw; break; }
     }
-    // only a building blocking the straight path counts as a crash; a road edge does not
+    // a building blocking the straight path counts as a crash
     const sx = this.x + Math.sin(this.yaw * RAD) * v * dt, sz = this.z - Math.cos(this.yaw * RAD) * v * dt;
     const hitWall = this.stuck(sx, sz, this.yaw) > was;
-    // straight on, or steer along whatever is in the way (building or road edge)
+    // straight on, or steer along the building in the way
     let gone = false;
-    const lost = !this.open(this.x, this.z); // left standing off the road: it may drive back
     const to = (side || 1) * (v < 0 ? -1 : 1); // first to the side one is steering
     for (const o of [0, 12, -12, 26, -26, 42, -42, 60, -60]) {
       const off = o * to;
       const a = (this.yaw + off) * RAD, c = Math.cos(off * RAD), x = this.x + Math.sin(a) * v * c * dt, z = this.z - Math.cos(a) * v * c * dt;
-      if (this.stuck(x, z, this.yaw) > was || !(lost || this.open(x, z))) continue;
+      if (this.stuck(x, z, this.yaw) > was) continue;
       this.x = x; this.z = z; gone = true;
-      if (off && !hitWall) { // the edge of the road: the nose comes round with it
-        const y = this.yaw + Math.sign(off) * Math.min(95 * dt, Math.abs(off));
-        if (this.stuck(this.x, this.z, y) <= was) this.yaw = y;
-        v *= 1 - Math.min(1, dt * Math.abs(off) * .02);
-      }
       if (off && hitWall) {
         this.knock(Math.abs(v) * Math.abs(Math.sin(off * RAD)) * .8);
         v *= 1 - Math.min(1, dt * Math.abs(off) * .12);

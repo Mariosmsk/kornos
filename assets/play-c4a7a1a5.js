@@ -277,7 +277,7 @@ export class Play {
   }
   state() {
     const sit = this.en.rig.walk?.sit, w = this.en.rig.walk, d = this.drive, r = v => Math.round(v * 100) / 100, look = this.look * 40;
-    const s = !w ? [0, 0, 0, 0, 0, 0] : sit ? [3, r(sit.x), r(sit.z), r(this.ground(sit.x, sit.z)), Math.round(turn(sit.hd / RAD)), sit.item + look] : d.on ? [2, r(d.x), r(d.z), r(d.y), Math.round(turn(d.yaw)), d.pick + look] : [1, r(w.x), r(w.z), r(w.eye - 1.7), Math.round(turn(w.az)), look], text = s.join();
+    const s = !w ? [0, 0, 0, 0, 0, 0] : sit ? [sit.up ? 1 : 3, r(sit.x), r(sit.z), r(sit.y ?? this.ground(sit.x, sit.z)), Math.round(turn(sit.hd / RAD)), sit.item + look] : d.on ? [2, r(d.x), r(d.z), r(d.y), Math.round(turn(d.yaw)), d.pick + look] : [1, r(w.x), r(w.z), r(w.eye - 1.7), Math.round(turn(w.az)), look], text = s.join();
     if (text === this.sent) return; // standing still costs nothing
     this.sent = text; this.send({ t: 's', s });
   }
@@ -299,9 +299,9 @@ export class Play {
     people.off = null;
     for (const p of this.others.values()) {
       if (p.m !== 1 && p.m !== 3 || p.x === undefined || Math.hypot(p.x - near.x, p.z - near.z) > 400 || !this.same(p)) continue;
-      const a = p.az * RAD; people.floor = this.rooms?.room?.y ?? this.floor(p.x, p.z, p.y, Math.sin(a), -Math.cos(a)); if (p.m === 1) { const up = p.y - people.floor - .15; if (up > 0 && up < 1.2) people.floor += up; } // they jump
+      const a = p.az * RAD; people.floor = this.rooms?.room?.y ?? this.floor(p.x, p.z, p.y, Math.sin(a), -Math.cos(a)); { const up = p.y - people.floor - (p.m === 1 ? .15 : .04); if (up > 0 && up < 2) people.floor += up; } // they jump, climb the slide or are on a swing
       people.kit = this.kit(p.n, p.look);
-      if (p.m === 3) { this.seated(p.x, p.z, a, p.n, this.table?.eating(p.c, p.since)); continue; }
+      if (p.m === 3) { this.seated(p.x, p.z, a, p.n, this.table?.eating(p.c, p.since), p.c === 39); continue; }
       people.put(p.x, p.z, a, p.sp > 6 ? 1.4 : p.sp > .3 ? 1 : 0, p.ph, false, IDS + p.n, false);
     }
     people.off = off; people.kit = kit; people.floor = floor;
@@ -315,7 +315,7 @@ export class Play {
     walk.el.querySelector('.see').prepend(X('button', { type: 'button', class: 'walkcam', title: 'C', onclick: e => { e.currentTarget.blur(); next(); } }, 'Camera'));
     addEventListener('keydown', e => { if (e.key.toLowerCase() === 'c' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && rig.walk && !rig.walk.car && !e.target.closest?.('input,textarea')) next(); });
     rig.behind = (w, cam, dt) => {
-      if (!this.back) return;
+      if (!this.back) return; const hub = w.sit?.hub; if (hub) w = { ...w, ...hub }; // on a swing the camera stays where it is
       const a = w.az * RAD, sx = Math.sin(a), sz = -Math.cos(a), card = this.jars.card;
       if (!card.hidden && card.classList.contains('dressing')) { // face to face while one chooses
         let d = innerWidth <= 760 ? 4.4 : 2.9; while (d > 1.2 && rig.blocked(w.x + sx * d, w.z + sz * d)) d -= .2; const low = innerWidth <= 760 ? 1.1 : .05;
@@ -323,7 +323,7 @@ export class Play {
       }
       const el = Math.max(-8, Math.min(70, 13 - w.pitch)) * RAD, far = 4.2;
       let free = far; // nearer when a wall stands between
-      for (let d = .4; d < far; d += .2) if ((this.rooms?.room ? (x, z) => this.rooms.wall(x, z) : this.walk.tall ?? rig.blocked)(w.x - sx * d * Math.cos(el), w.z - sz * d * Math.cos(el)) && Math.sin(el) * d < 4) { free = Math.max(.5, d - .35); break; }
+      for (let d = .4; d < far && !hub; d += .2) if ((this.rooms?.room ? (x, z) => this.rooms.wall(x, z) : this.walk.tall ?? rig.blocked)(w.x - sx * d * Math.cos(el), w.z - sz * d * Math.cos(el)) && Math.sin(el) * d < 4) { free = Math.max(.5, d - .35); break; }
       const r = this.reach = Math.min(free, (this.reach ?? far) + (free - (this.reach ?? far)) * (dt ? 1 - Math.exp(-dt * 5) : 1)), x = w.x - sx * r * Math.cos(el), z = w.z - sz * r * Math.cos(el);
       const y = Math.max(w.eye + .1 + r * Math.sin(el), rig.h(x, z) + .4); cam.position.set(x, this.rooms?.room ? Math.min(y, this.rooms.room.y + 2.75) : y, z); cam.lookAt(w.x + sx * 1.5, w.eye - .45 - Math.tan(Math.max(0, w.pitch) * -RAD) * 1.5, w.z + sz * 1.5);
     };
@@ -336,13 +336,13 @@ export class Play {
     if (!this.back || this.reach < 1.1) return; // too near a wall: from the eyes again
     const { me, wide, kit, floor, off } = people, all = people.all.length;
     people.me = people.off = null; people.wide = []; people.floor = w.eye - 1.73; people.kit = this.kit(this.n, this.look);
-    if (w.sit) { people.floor = this.rooms?.room?.y ?? null; this.seated(w.x, w.z, w.sit.hd, this.n, this.table?.eating(w.sit.item, w.sit.since)); } else people.put(w.x, w.z, w.az * RAD, m.sp > 6 ? 1.4 : m.sp > .3 ? 1 : 0, m.ph, false, IDS + this.n, false);
+    if (w.sit?.up) { people.floor = w.sit.y; people.put(w.x, w.z, w.sit.hd, 1, performance.now() / 160, false, IDS + this.n, false); } else if (w.sit) { people.floor = w.sit.y ?? this.rooms?.room?.y ?? null; this.seated(w.sit.x, w.sit.z, w.sit.hd, this.n, this.table?.eating(w.sit.item, w.sit.since), w.sit.item === 39); } else people.put(w.x, w.z, w.az * RAD, m.sp > 6 ? 1.4 : m.sp > .3 ? 1 : 0, m.ph, false, IDS + this.n, false);
     Object.assign(people, { me, wide, kit, floor, off }); people.all.length = all;
   }
-  // on a chair; with something to eat or drink the hand goes to the mouth (2.5 in the shader)
-  seated(x, z, a, n, eats) {
+  // on a chair; with something to eat or drink the hand goes to the mouth (2.5 in the shader); on the slide the legs are straight (2.2)
+  seated(x, z, a, n, eats, slides) {
     const { people } = this, had = people.sets.map(s => s.n); people.put(x, z, a, 2, 0, false, IDS + n, false);
-    if (eats) people.sets.forEach((s, i) => { if (s.n > had[i]) s.a[3].setX(s.n - 1, 2.5); });
+    if (eats || slides) people.sets.forEach((s, i) => { if (s.n > had[i]) s.a[3].setX(s.n - 1, slides ? 2.2 : 2.5); });
   }
   kit(n, look) {
     if (look > 0 && look <= 80) { const k = look - 1; return [TOPS[(k >> 1) % 10], [.04, .05, .09], 0, k & 1, HAIR[Math.floor(k / 20)][0] / 17.3]; }

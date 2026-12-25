@@ -19,7 +19,7 @@ Explore Kornos (Κόρνος), a village in the foothills of Cyprus, through an 
 
 - Pan, zoom, rotate and tilt, with mouse, touch or keyboard (WASD, Q/E, R/F, N for north).
 - **Walk** at street level: look around, double-click the ground to go there, see street photographs (Mapillary, with links to Google Street View), and talk to the villagers (invented dialogue, with voices).
-- **Drive** a car on the roads: headlights, horn, chase and bonnet cameras, crash damage, and a live street-name readout. Get out and take any other car, or drag the **Drive** button onto the map to start there.
+- **Drive** a car on the roads and across the fields: headlights, horn, chase and bonnet cameras, crash damage, and a live street-name readout. Get out and take any other car, or drag the **Drive** button onto the map to start there.
 - Touch controls for walking and driving on phones, upright or sideways.
 - Search by place name, open **Places & saved views**, ask **Where am I**, or return home with the title.
 

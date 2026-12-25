@@ -1,5 +1,6 @@
 // © 2026 Marios S. Kyriakou. All rights reserved.
 // The tables outside the coffee shops and the taverns: whoever walks may take a free chair and order something. The other players see it (play.js).
+import { Fun } from './fun-09a356c1.js';
 const NEAR = 2.4, EAT = 50_000, RAD = Math.PI / 180; // metres; ms until the plate is empty
 // plain things of the village, no menu of a real shop. They are sent by their number: 1 is the first, new ones go at the end (worker/play.js: 39 at most)
 const MENU = [['☕', 'Κυπριακός καφές', 'Cyprus coffee'], ['🍋', 'Λεμονάδα', 'Lemonade'], ['💧', 'Νερό', 'Water'], ['🥙', 'Σουβλάκι', 'Souvlaki'], ['🍖', 'Σιεφταλιές', 'Sheftalies'], ['🥗', 'Χωριάτικη', 'Village salad'], ['🍟', 'Πατάτες', 'Chips'], ['🍒', 'Γλυκό του κουταλιού', 'Spoon sweet'],
@@ -44,7 +45,7 @@ export class Table {
     this.orderB = X('button', { type: 'button', class: 'pri', onclick: () => { this.orderB.blur(); this.unfold(!this.open); } }, mp.t('Παράγγειλε', 'Order'));
     this.upB = X('button', { type: 'button', onclick: () => this.rise() }, mp.t('Σήκω', 'Get up'));
     this.card = X('div'); this.list = X('div', { class: 'mppick', hidden: true }, this.card);
-    this.bar = X('div', { class: 'seatbar', hidden: true }, this.sitB, this.orderB, this.upB, this.list);
+    this.bar = X('div', { class: 'seatbar', hidden: true }, this.sitB, (this.fun = new Fun(this)).goB, this.fun.moreB, this.orderB, this.upB, this.list);
     document.getElementById('ui').append(this.bar);
     addEventListener('pointerdown', e => { if (!this.bar.contains(e.target)) this.unfold(false); }, true);
     // asked for each villager about to sit: is a player there? What is left are the chairs the villagers have
@@ -72,27 +73,29 @@ export class Table {
     Object.assign(w, { sit: s, x: s.x, z: s.z, az: s.hd / RAD, pitch: -14, to: undefined }); s.item = 0; this.deal(s.name); this.sitB.blur(); this.frame();
   }
   // a step back from the table
-  rise() { const w = this.en.rig.walk, s = w?.sit; if (!s) return; w.sit = null; const x = s.x - Math.sin(s.hd) * .5, z = s.z + Math.cos(s.hd) * .5; if (!this.en.rig.blocked(x, z)) { w.x = x; w.z = z; } this.unfold(false); }
+  rise() { const w = this.en.rig.walk, s = w?.sit; if (!s) return; if (s.fun) return this.fun.off(); w.sit = null; const x = s.x - Math.sin(s.hd) * .5, z = s.z + Math.cos(s.hd) * .5; if (!this.en.rig.blocked(x, z)) { w.x = x; w.z = z; } this.unfold(false); }
   order(i) { const s = this.en.rig.walk?.sit; if (!s) return; s.item = i; s.since = performance.now(); this.unfold(false); this.mp.sound.blip(1250, 900, .07, .06, 0, 'triangle'); }
   eating(item, since) { return item > 0 && performance.now() - since < EAT; }
 
   frame() {
     const w = this.en.rig.walk, { mp } = this, now = performance.now();
     this.busy = this.next; this.next = [];
-    if (w?.sit && (w.car || Math.hypot(w.x - w.sit.x, w.z - w.sit.z) > .03)) { w.sit = null; this.unfold(false); } // they walk on
+    this.fun.frame(now);
+    if (w?.sit && !w.sit.fun && (w.car || Math.hypot(w.x - w.sit.x, w.z - w.sit.z) > .03)) { w.sit = null; this.unfold(false); } // they walk on
     this.sat = []; const at = [];
     for (const p of mp.others.values()) if (p.m === 3 && p.x !== undefined && mp.same(p)) {
       if (p.item !== p.c) { p.item = p.c; p.since = now; }
       this.sat.push([p.x, p.z]); at.push([p.n, p.x, p.z, p.az * RAD, p.c, p.since]);
       // two sat down at once: the smaller number keeps the chair
-      if (w?.sit && mp.in && p.n < mp.n && Math.hypot(p.x - w.x, p.z - w.z) < .4) { this.rise(); mp.say(mp.t('Την καρέκλα την πήρε άλλος παίκτης.', 'Another player took that chair.')); }
+      if (w?.sit && !w.sit.fun && mp.in && p.n < mp.n && Math.hypot(p.x - w.x, p.z - w.z) < .4) { this.rise(); mp.say(mp.t('Την καρέκλα την πήρε άλλος παίκτης.', 'Another player took that chair.')); }
     }
-    const s = w?.sit; if (s) { this.sat.push([s.x, s.z]); at.push([0, s.x, s.z, s.hd, s.item, s.since]); }
+    const s = w?.sit; if (s && !s.fun) { this.sat.push([s.x, s.z]); at.push([0, s.x, s.z, s.hd, s.item, s.since]); }
     if (mp.rooms?.room?.eat) at.push(...mp.rooms.room.eat);
     this.lay(at, now);
     if (now > this.due) {
       this.due = now + 200; const c = w && !w.car && !s ? this.chair(w) : null;
-      this.bar.hidden = !s && !c && !mp.rooms?.near && !mp.rooms?.room; this.sitB.hidden = !!s || !c; this.orderB.hidden = this.upB.hidden = !s;
+      const fun = this.fun.seek(w && !w.car && !s && !mp.rooms?.room ? w : null);
+      this.bar.hidden = !s && !c && !fun && !mp.rooms?.near && !mp.rooms?.room; this.sitB.hidden = !!s || !c; this.orderB.hidden = !s || !!s.fun; this.upB.hidden = !s || !!s.fun && s.item === 39 || !!s?.up;
       if (c) { const text = `${mp.t('Κάθισε', 'Sit down')} · ${this.Y(c.name)}`; if (this.sitB.title !== text) { this.sitB.title = text; this.sitB.setAttribute('aria-label', text); this.sitB.textContent = '🪑 ' + mp.t('Κάθισε', 'Sit down'); } }
     }
   }
