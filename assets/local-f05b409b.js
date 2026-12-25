@@ -1,6 +1,6 @@
 // © 2026 Marios S. Kyriakou. All rights reserved.
 // Places of the village after photographs of 24 December 2026: the big clay jars, the garden with the green telephone box, the council building, the chapel of Panagia,
-// the chapel by the new church, the community centre that is being built, the recycling yard, the olive block below Lithari with its park; and the Christmas decorations, from 1 December until 10 January.
+// the chapel by the new church, the community centre that is being built, the recycling yard, the olive block below Lithari with its park; and the Christmas decorations, from 1 December until 6 January; gone on the 7th.
 // Data metres: x to the east, y to the north; a bearing is where the front of a thing looks.
 const CLAY = [.40, .19, .105], WHITE = [.76, .75, .71], CREAM = [.66, .58, .44], WOOD = [.24, .11, .055], IRON = [.04, .04, .045], STEEL = [.42, .43, .44], GREEN = [.02, .16, .08], RED = [.50, .025, .02], TILE = [.47, .20, .10], CONC = [.44, .43, .40], STONE = [.56, .49, .38], GOLD = [.75, .48, .10], SKIN = [.60, .38, .25];
 const PLAIN = 0, CUT = 1, TILES = 2, PAVE = 3, GLOW = 4, TEXT = 5, NET = 6, TINSEL = 7, GABION = 8, PEBBLE = 9, SHELL = 10, MESH = 11, TURF = 12;
@@ -8,7 +8,7 @@ const PLAIN = 0, CUT = 1, TILES = 2, PAVE = 3, GLOW = 4, TEXT = 5, NET = 6, TINS
 const garden = (s, w = 0) => [377.6 + .785 * s + .619 * (2.9 + w), -155.3 - .619 * s + .785 * (2.9 + w)], ROAD = 218.2;
 const rad = a => a * Math.PI / 180;
 
-export const feast = (now = new Date()) => { const [m, d] = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Nicosia', month: 'numeric', day: 'numeric' }).format(now).split('/').map(Number); return m === 12 || m === 1 && d <= 10; };
+export const feast = (now = new Date()) => { const [m, d] = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Nicosia', month: 'numeric', day: 'numeric' }).format(now).split('/').map(Number); return m === 12 || m === 1 && d <= 6; };
 
 class Maker {
   constructor(land, sheet) { this.land = land; this.sheet = sheet; this.P = []; this.N = []; this.C = []; this.T = []; this.solids = []; this.tops = []; this.turf = null; }
@@ -525,6 +525,7 @@ export class Local {
     en.onFrame.push(() => {
       const now = Date.now(); if (now > due) { due = now + 30000; const is = feast(); if (is !== on) { on = is; en.sDirty = true; } }
       const p = en.rig.cam.position, d = Math.hypot(p.x - 500, p.z - 100, p.y - 330); still.visible = d < 6000; if (turf) turf.visible = still.visible; feasts.visible = on && d < 4500; this.on = on;
+      if (on && !this.asked && window.lb) { this.asked = true; import('./santa-bcbf7594.js').then(k => { this.santa = new k.Walk(window.lb); }).catch(() => {}); } this.santa?.frame(on); // Santa Claus walks from house to house on the same days
     });
   }
   // nobody walks through them
