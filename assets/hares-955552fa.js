@@ -1,5 +1,5 @@
 // © 2026 Marios S. Kyriakou. All rights reserved.
-// Hares among the trees: one to three in some parts of the wood, away from houses and roads. They graze, hop, sit up to look, and run from who comes near.
+// Hares among the trees: few, one or two in some parts of the wood, away from houses and roads. They graze, hop, sit up to look, and run from who comes near.
 // Metres of the map: x to the east, z to the south. The animal looks to -z.
 const MOST = 40, CELL = 45, SEE = 135, TAU = Math.PI * 2;
 const hash = (a, b) => { const n = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return n - Math.floor(n); }, turn = a => ((a + Math.PI) % TAU + TAU) % TAU - Math.PI, clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -68,10 +68,10 @@ export class Hares {
     }
     for (const [k, h] of this.homes) if (Math.hypot(h.x - me.x, h.z - me.z) > SEE + 60) this.homes.delete(k);
     for (const [k, trees] of cells) {
-      if (this.homes.has(k) || trees.length < 7) continue; const [a, b] = k.split(',').map(Number); if (hash(a, b) > .42) continue;
+      if (this.homes.has(k) || trees.length < 7) continue; const [a, b] = k.split(',').map(Number); if (hash(a, b) > .11) continue;
       const c = trees[Math.floor(hash(b, a) * trees.length)], list = [];
       if ([10, 20].some(r => [0, 1, 2, 3, 4, 5, 6, 7].some(i => this.shut(c[0] + Math.cos(i * .785) * r, c[1] + Math.sin(i * .785) * r)))) { this.homes.set(k, { x: c[0], z: c[1], list }); continue; }
-      const many = 1 + Math.floor(hash(a + 5, b) * 3);
+      const many = hash(a + 5, b) < .3 ? 2 : 1;
       for (let i = 0; i < many; i++) for (let n = 0; n < 6; n++) {
         const q = hash(a + i, b + n) * TAU, r = 1.6 + hash(a - n, b + i) * 5, x = c[0] + Math.cos(q) * r, z = c[1] + Math.sin(q) * r; if (this.bad(x, z)) continue;
         list.push({ x, z, yaw: q, seed: hash(a * 3 + i, b * 7), pose: 0, want: 0, left: hash(i, a) * 6, go: 0, g: 0, run: 0, fast: false, aim: q }); break;
