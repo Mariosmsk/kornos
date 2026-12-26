@@ -1,6 +1,6 @@
 // The Kouza Hunt (Κυνήγι Κούζας) of Living Kornos. © 2026 Marios S. Kyriakou. All rights reserved. See COPYRIGHT.
 // Ten little jars are hidden in the village, each near a place that its people know. One finds them by a clue, on foot or with the car; an arrow shows the way only when help is asked for.
-import { Scores } from './score-e321d4e8.js';
+import { Scores } from './score-c4c8ce39.js';
 const KEY = 'kouzakia', SAVE = KEY + '.v2', TOTAL = 10, RAD = Math.PI / 180, SEEN = 200;
 const CENTRE = 350, REACH = 1050, NEAR = 6; // metres from the old church; NEAR of the jars stand in the centre, the others further out
 const BY = 65, GAP = 45; // a jar is at most so far from its place, and at least so far from the next jar

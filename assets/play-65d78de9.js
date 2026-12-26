@@ -457,7 +457,7 @@ export class Play {
     const { X, jars } = this, all = this.scores(r), top = all[0][1], first = all.filter(e => e[1] === top), me = r.me ?? this.n, won = first.some(e => e[0] === me);
     if (r.over && won) jars.sound.chime(3);
     jars.show(X('span', { class: 'kzjar big' }), X('h2', {}, !r.over ? 'Kouza Hunt' : first.length > 1 && won ? this.t('Ισοπαλία στην πρώτη θέση!', 'A tie for first place!') : won ? this.t('Νίκησες!', 'You won!') : this.t(`Νικητής: ${this.name(first[0][0])}`, `${this.name(first[0][0])} won`)), this.rows(r),
-      r.over && won ? X('div', { class: 'acts2' }, X('button', { class: 'pri', onclick: () => jars.victory({ rows: [[this.t('Εσύ', 'You'), top], ...all.filter(e => e[0] !== me).map(([n, c]) => [this.called(n), c])], tie: first.length > 1, time: r.time, level: r.bots }) }, this.t('🏆 Πιστοποιητικό νίκης', '🏆 Certificate of victory')), r.bots ? jars.scores.button({ g: r.bots, a: Math.max(1, Math.round(r.time || 0)), b: top }, r) : null) : null,
+      r.over && won ? X('div', { class: 'acts2' }, X('button', { class: 'pri', onclick: () => jars.victory({ rows: [[this.t('Εσύ', 'You'), top], ...all.filter(e => e[0] !== me).map(([n, c]) => [this.called(n), c])], tie: first.length > 1, time: r.time, level: r.bots }) }, this.t('🏆 Πιστοποιητικό νίκης', '🏆 Certificate of victory')), r.bots ? jars.scores.button({ g: r.bots, a: Math.max(1, Math.round(r.time || 0)), b: top }, r) : null) : r.over && r.bots ? X('div', { class: 'acts2' }, jars.scores.see(r.bots)) : null,
       X('h3', {}, this.t('Άλλος ένας γύρος;', 'Another round?')), this.ways(r.bots));
   }
 }

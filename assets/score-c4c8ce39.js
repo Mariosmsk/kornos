@@ -13,7 +13,9 @@ export class Scores {
 
   // which list a game of one's own belongs to: on foot only if the car was never used
   static alone(st) { return { g: st.car || st.drove ? 'car' : 'foot', a: Math.max(1, Math.round(st.time || 0)), b: st.aided.length }; }
-  button(game, had) { return had?.scored ? null : this.jars.X('button', { onclick: () => this.offer(game, had) }, this.t('🏆 Βάλε με στη λίστα', '🏆 Add me to the list')); }
+  // once it is in, the same place shows the list
+  see(g) { return this.jars.X('button', { onclick: () => this.show(g) }, this.t('🏆 Λίστα σκορ', '🏆 Best scores')); }
+  button(game, had) { return had?.scored ? this.see(game.g) : this.jars.X('button', { onclick: () => this.offer(game, had) }, this.t('🏆 Βάλε με στη λίστα', '🏆 Add me to the list')); }
   result(g, a, b) {
     if (g === 'match') return `${a} – ${b}`;
     if (g === 'foot' || g === 'car') return clock(a + b * HELP);
