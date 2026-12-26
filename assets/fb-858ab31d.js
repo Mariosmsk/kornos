@@ -4,7 +4,9 @@
 // Facebook is asked for something only after the visitor has said yes, once; they can take it back
 let yes = false; try { yes = localStorage.getItem('lb.facebook') === '1'; } catch { /* private window */ }
 const allow = on => { yes = on; try { on ? localStorage.setItem('lb.facebook', '1') : localStorage.removeItem('lb.facebook'); } catch { /* private window */ } };
-let pages = null, failed = false, at = null;
+let pages = null, failed = false, at = null, asked = null;
+// the list of the pages, our own file: read once, also for the number on the tab
+const load = then => (asked ??= fetch('./city/facebook.json').then(r => { if (!r.ok) throw Error(r.status); return r.json(); }).then(j => { pages = j; }, () => { failed = true; })).then(then);
 const plugin = (url, w, h, en) => `https://www.facebook.com/plugins/page.php?${new URLSearchParams({ href: url, tabs: 'timeline', width: w, height: h, small_header: 'true', hide_cover: 'true', adapt_container_width: 'true', locale: en ? 'en_GB' : 'el_GR' })}`;
 // city/posts.json: the posts somebody wrote down by hand, [{"date": "2026-12-31 18:30", "title": "…", "page": "…", "url": "https://…"}]; the time may be left out
 let posts = null, past = null;
@@ -262,6 +264,8 @@ export const Fb = {
       for (const a of seen) { let up = 0; for (let k = 0; k < put.length; k++) for (const b of put) if (Math.abs(a.x - b.x) < a.w + b.w + 4 && a.y - up > b.top - 4 && a.y - up - a.h < b.bottom + 4) up = a.y - b.top + 5; up = Math.round(Math.max(0, up)); if ((a.el.stem ?? 0) !== up) { a.el.stem = up; a.el.lastChild.style.height = up + 'px'; } if (seen.length > 1) put.push({ x: a.x, w: a.w, bottom: a.y - up, top: a.y - up - a.h }); }
     });
   },
+  // how many pages there are, for the tab; 0 until they are here
+  count(again) { if (!pages && !asked) load(again); return pages?.length ?? 0; },
   render(ui, X, en) {
     const box = ui.feedEl, key = at && !yes ? 'ask ' + at.url : at?.post ? at.url : failed ? 'failed' : !pages ? 'wait' : at ? at.url : 'list';
     Fb.room(!!at); if (box.firstChild?.fb === key) return;
@@ -286,7 +290,7 @@ export const Fb = {
     if (failed) return put(X('li', { class: 'quiet' }, en ? 'The pages could not be loaded.' : 'Οι σελίδες δεν φορτώθηκαν.'));
     if (!pages) {
       put(X('li', { class: 'quiet wait' }, en ? 'Loading…' : 'Φόρτωση…'));
-      fetch('./city/facebook.json').then(r => { if (!r.ok) throw Error(r.status); return r.json(); }).then(j => { pages = j; }, () => { failed = true; }).then(() => ui.renderFeed());
+      load(() => ui.renderFeed());
       return;
     }
     const out = p => ({ href: p.url, target: '_blank', rel: 'noopener noreferrer' }), name = p => en ? p.en : p.name;
