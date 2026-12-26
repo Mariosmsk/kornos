@@ -277,7 +277,7 @@ export class Play {
   }
   state() {
     const sit = this.en.rig.walk?.sit, w = this.en.rig.walk, d = this.drive, r = v => Math.round(v * 100) / 100, look = this.look * 40;
-    const s = !w ? [0, 0, 0, 0, 0, 0] : sit ? [sit.up ? 1 : 3, r(sit.x), r(sit.z), r(sit.y ?? this.ground(sit.x, sit.z)), Math.round(turn(sit.hd / RAD)), sit.item + look] : d.on ? [2, r(d.x), r(d.z), r(d.y), Math.round(turn(d.yaw)), d.pick + look] : [1, r(w.x), r(w.z), r(w.eye - 1.7), Math.round(turn(w.az)), look], text = s.join();
+    const s = !w ? [0, 0, 0, 0, 0, 0] : sit ? [sit.up ? 1 : 3, r(sit.x), r(sit.z), r(sit.y ?? this.ground(sit.x, sit.z)), Math.round(turn(sit.hd / RAD)), sit.item + look] : d.on ? [2, r(d.x), r(d.z), r(d.y), Math.round(turn(d.yaw)), d.pick + look] : [1, r(w.x), r(w.z), r(w.eye - 1.7), Math.round(turn(w.az)), look + (this.people.hug ? 38 : 0)], text = s.join();
     if (text === this.sent) return; // standing still costs nothing
     this.sent = text; this.send({ t: 's', s });
   }
@@ -302,7 +302,8 @@ export class Play {
       const a = p.az * RAD; people.floor = this.rooms?.room?.y ?? this.floor(p.x, p.z, p.y, Math.sin(a), -Math.cos(a)); { const up = p.y - people.floor - (p.m === 1 ? .15 : .04); if (up > 0 && up < 2) people.floor += up; } // they jump, climb the slide or are on a swing
       people.kit = this.kit(p.n, p.look);
       if (p.m === 3) { this.seated(p.x, p.z, a, p.n, this.table?.eating(p.c, p.since), p.c === 39); continue; }
-      people.put(p.x, p.z, a, p.sp > 6 ? 1.4 : p.sp > .3 ? 1 : 0, p.ph, false, IDS + p.n, false);
+      const had = people.sets.map(s => s.n); people.put(p.x, p.z, a, p.sp > 6 ? 1.4 : p.sp > .3 ? 1 : 0, p.ph, false, IDS + p.n, false);
+      if (p.c === 38) { this.hugging(had); this.en.hares?.give(p.x, people.floor, p.z, a, p.sp, p.ph, p.n * .377 % 1); } // they hold a hare
     }
     people.off = off; people.kit = kit; people.floor = floor;
     [people.met.length, people.all.length, people.touched.length] = most; // they are no villagers: no invented talk with them
@@ -333,10 +334,12 @@ export class Play {
     if (!w || w.car) { m.x = undefined; return; }
     const go = m.x === undefined ? 0 : Math.hypot(w.x - m.x, w.z - m.z); m.x = w.x; m.z = w.z;
     m.sp += (Math.min(20, go / dt) - m.sp) * Math.min(1, dt * 10); if (go < 5 && !w.up) m.ph += go * (m.sp > 6 ? 2.2 : 3.6); // in the air the legs wait
+    const seen = this.back && !(this.reach < 1.1); people.mine = { seen, sp: m.sp, ph: m.ph, top: this.kit(this.n, this.look)[0] };
     if (!this.back || this.reach < 1.1) return; // too near a wall: from the eyes again
     const { me, wide, kit, floor, off } = people, all = people.all.length;
-    people.me = people.off = null; people.wide = []; people.floor = w.eye - 1.73; people.kit = this.kit(this.n, this.look);
+    people.me = people.off = null; people.wide = []; people.floor = w.eye - 1.73; people.kit = this.kit(this.n, this.look); const had = people.sets.map(s => s.n);
     if (w.sit?.up) { people.floor = w.sit.y; people.put(w.sit.x, w.sit.z, w.sit.hd, w.sit.fly ? 1.4 : 1, w.sit.fly ? .9 : performance.now() / 160, false, IDS + this.n, false); } else if (w.sit) { people.floor = w.sit.y ?? this.rooms?.room?.y ?? null; this.seated(w.sit.x, w.sit.z, w.sit.hd, this.n, this.table?.eating(w.sit.item, w.sit.since), w.sit.item === 39); } else people.put(w.x, w.z, w.az * RAD, m.sp > 6 ? 1.4 : m.sp > .3 ? 1 : 0, m.ph, false, IDS + this.n, false);
+    if (people.hug) this.hugging(had);
     Object.assign(people, { me, wide, kit, floor, off }); people.all.length = all;
   }
   // on a chair; with something to eat or drink the hand goes to the mouth (2.5 in the shader); on the slide the legs are straight (2.2)
@@ -344,6 +347,7 @@ export class Play {
     const { people } = this, had = people.sets.map(s => s.n); people.put(x, z, a, 2, 0, false, IDS + n, false);
     if (eats || slides) people.sets.forEach((s, i) => { if (s.n > had[i]) s.a[3].setX(s.n - 1, slides ? 2.2 : 2.5); });
   }
+  hugging(had) { this.people.sets.forEach((s, i) => { if (s.n > had[i]) s.a[1].setW(s.n - 1, -1); }); } // both arms round the hare
   kit(n, look) {
     if (look > 0 && look <= 80) { const k = look - 1; return [TOPS[(k >> 1) % 10], [.04, .05, .09], 0, k & 1, HAIR[Math.floor(k / 20)][0] / 17.3]; }
     return [rgb(hue(n), .8, .6).map(v => v ** 2.2), [.04, .05, .09], 0];

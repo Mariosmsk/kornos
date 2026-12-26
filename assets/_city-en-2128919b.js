@@ -1151,6 +1151,11 @@ Overture Maps, στην οδό της διεύθυνσης = Overture Maps, on t
 Πλατεία Αννας Τιγγιριδου = Annas Tingiridou Square
 Πλατεία Βάσου Λυσσαρίδη = Vasou Lyssaridi Square
 # the hunt, from .build/quiz.py
+Σε έπιασα = Got you
+Μη φοβάσαι, δεν θα σε πειράξω = Do not be afraid, I will not hurt you
+Τι μαλακός που είσαι = How soft you are
+Άντε, τρέχα πίσω στο δάσος = Off you go, back to the wood
+Στο καλό, μικρέ μου = Goodbye, little one
 Ποιος ξεκίνησε το Συνεργατικό Αγγειοπλαστείο = Who started the Cooperative Pottery
 Οι γυναίκες του χωριού, το 1953 = The women of the village, in 1953
 Και το παλιό καμίνι με τα ξύλα είναι ακόμη εκεί = And the old wood-fired kiln is still there
