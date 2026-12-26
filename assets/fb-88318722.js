@@ -72,9 +72,11 @@ export const Fb = {
     const keep = () => { try { localStorage.setItem('lb.feedbox', JSON.stringify(st)); } catch {} };
     let more = null; // a page of Facebook is open: more room for as long as it is
     const tall = () => app.feedOpen && app.feedEl.isConnected ? app.feedEl.offsetHeight : 0;
+    // on a phone the panel ends under the header, whatever is written in either: its handle must stay in reach
+    const mast = document.querySelector('.mast'), roof = () => { const r = mast?.getBoundingClientRect(); return r?.height ? r.bottom + 8 : 8; };
     const put = () => {
       const h = Math.max(st.h || 0, more?.h || 0); box.classList.toggle('sized', h > 0); box.style.setProperty('--fh', Math.round(h) + 'px');
-      if (low()) { for (const k of ['width', 'left', 'top', 'right', 'bottom']) box.style[k] = ''; document.body.classList.remove('feedlong', 'feedside'); return; }
+      if (low()) { const room = Math.max(80, Math.round(box.getBoundingClientRect().bottom - roof() - (box.offsetHeight - tall()))); if (tall()) { if (h > room) box.style.setProperty('--fh', room + 'px'); box.style.setProperty('--room', room + 'px'); } for (const k of ['width', 'left', 'top', 'right', 'bottom']) box.style[k] = ''; document.body.classList.remove('feedlong', 'feedside'); return; }
       const w = app.feedOpen ? lim(Math.max(st.w || 300, more?.w || 0), 260, innerWidth - 16) : 236; box.style.width = w + 'px';
       const left = lim(Number.isFinite(st.x) ? st.side === 'l' ? st.x : innerWidth - st.x - w : innerWidth - 16 - w, 8, innerWidth - w - 8), top = lim(st.y ?? 16, 8, Math.max(8, innerHeight - box.offsetHeight - 8));
       Object.assign(box.style, { left: left + 'px', top: top + 'px', right: 'auto', bottom: 'auto' });
@@ -88,11 +90,11 @@ export const Fb = {
       document.body.classList.toggle('feedlong', over); if (over) document.body.style.setProperty('--sr', innerWidth - left + 12 + 'px');
     };
     const mark = (left, top, w) => { st.side = left + w / 2 < innerWidth / 2 ? 'l' : 'r'; st.x = st.side === 'l' ? left : innerWidth - left - w; st.y = top; };
-    put(); new ResizeObserver(put).observe(box); addEventListener('resize', put);
+    put(); { const o = new ResizeObserver(put); o.observe(box); if (mast) o.observe(mast); } addEventListener('resize', put);
     let from = null, moved = false;
     const down = (e, how) => {
       moved = false; if (e.button) return; if (box.classList.contains('docked') && !low()) { if (how === 'br') how = 'h'; if (how === 'r') return; } const r = box.getBoundingClientRect(), t = tall();
-      from = { how, id: e.pointerId, px: e.clientX, py: e.clientY, l: r.left, t: r.top, w: r.width, h: t, cap: t + (low() ? r.top - 74 : innerHeight - 8 - r.bottom), ly: e.clientY, lt: e.timeStamp, v: 0 }; e.currentTarget.setPointerCapture(e.pointerId);
+      from = { how, id: e.pointerId, px: e.clientX, py: e.clientY, l: r.left, t: r.top, w: r.width, h: t, cap: t + (low() ? r.top - roof() : innerHeight - 8 - r.bottom), ly: e.clientY, lt: e.timeStamp, v: 0 }; e.currentTarget.setPointerCapture(e.pointerId);
     };
     const move = e => {
       if (!from || e.pointerId !== from.id) return; const f = from, dx = e.clientX - f.px, dy = e.clientY - f.py, up = low() ? -1 : 1;
@@ -112,7 +114,7 @@ export const Fb = {
       if (!from) return; const f = from, v = e.timeStamp - f.lt > 90 ? 0 : f.v; from = null; box.classList.remove('held'); if (!moved) return;
       if (f.how !== 'move' && st.h) {
         if (low() && (v > .7 || st.h > f.cap * .9)) st.h = f.cap; // a quick pull opens all of it, a quick push goes back one step
-        else if (low() && v < -.7) st.h = f.h > innerHeight * .4 ? innerHeight * .24 : 0;
+        else if (low() && v < -.7 && st.h >= 70) st.h = f.h > innerHeight * .4 ? innerHeight * .24 : 0;
         if (st.h < 70) { st.h = 0; if (app.feedOpen) app.foldFeed(); }
       }
       put(); keep(); if (f.how !== 'move' && Math.abs(box.offsetWidth - f.w) > 4) Fb.redraw(app);
@@ -122,7 +124,7 @@ export const Fb = {
     head.addEventListener('click', e => { const twice = !moved && !low() && e.detail === 2; if (!moved && !twice) return; moved = false; e.preventDefault(); e.stopImmediatePropagation(); if (twice) { st = {}; if (!app.feedOpen) app.foldFeed(); put(); keep(); } }, true);
     
     grip.addEventListener('click', () => { if (!moved && low()) app.foldFeed(); moved = false; });
-    Fb.room = on => { if (!!more === on) return; more = on ? low() ? { h: tall() + box.getBoundingClientRect().top - 74, w: 0 } : { h: Math.min(560, innerHeight - 190), w: 400 } : null; put(); };
+    Fb.room = on => { if (!!more === on) return; more = on ? low() ? { h: tall() + box.getBoundingClientRect().top - roof(), w: 0 } : { h: Math.min(560, innerHeight - 190), w: 400 } : null; put(); };
   },
   // two fingers on a touchpad over a panel enlarge the whole page and push the panels out of sight: only the map is zoomed so. Ctrl with the wheel, the zoom of the browser, stays; so does the way back from an enlarged page
   steady() {

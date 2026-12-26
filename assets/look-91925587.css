@@ -135,6 +135,7 @@ body:not(.walking):not(.driving):not(.playing):not(.kzplay) .rail.folded>.fold s
 .mast:not(.folded)>.fold{bottom:1px;height:30px}
 .feedbox{left:8px;width:calc(100vw - 16px);box-sizing:border-box;border-radius:var(--r-l);bottom:calc(var(--nav) + 20px)}
 .feedhead{min-height:34px;font-size:14.5px}
+.feedbox .feed{max-height:min(46vh,440px,var(--room,440px))}.feedbox.sized .feed{height:var(--fh);max-height:none}
 .feedtabs button{min-height:36px;font-size:12.5px;padding:4px 10px}
 .feed .nrow>:is(a,button){min-height:44px}.ntx{font-size:14.5px}.feed .ntx em{font-size:12.5px}.feed .nrow time{font-size:12px}
 .feed .npass button{min-height:36px;align-items:center;font-size:13px}
