@@ -7,9 +7,11 @@
 //   GET  /c/ID.png  its picture
 // /push and the look at the sky every minute: push.js
 // /play, many players at once: play.js
-import { look, push, Push } from './push.js';
+// /score, the best scores of the games: score.js
+import { look, passed, push, Push } from './push.js';
 import { play, Play } from './play.js';
-export { Push, Play };
+import { score, Score } from './score.js';
+export { Push, Play, Score };
 const SITE = 'https://mariosmsk.github.io/kornos/';
 const ORIGINS = ['https://mariosmsk.github.io', 'https://kornos.live', 'https://www.kornos.live', 'http://127.0.0.1:8731', 'http://localhost:8731'];
 const PAGES = { el: 500, en: 100 };
@@ -80,6 +82,13 @@ export default {
       const head = { 'access-control-allow-origin': from, vary: 'origin' };
       if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: { ...head, 'access-control-allow-methods': 'GET, POST, DELETE', 'access-control-allow-headers': 'content-type', 'access-control-max-age': '86400' } });
       return ['GET', 'POST', 'DELETE'].includes(req.method) ? push(req, env, say, head) : say(405, 'Not allowed', head);
+    }
+    if (url.pathname === '/passed') return !ORIGINS.includes(from) ? say(403, 'Not allowed') : req.method === 'GET' ? passed(env, { 'access-control-allow-origin': from, vary: 'origin' }) : say(405, 'Not allowed', { 'access-control-allow-origin': from, vary: 'origin' });
+    if (url.pathname === '/score') {
+      if (!ORIGINS.includes(from)) return say(403, 'Not allowed');
+      const head = { 'access-control-allow-origin': from, vary: 'origin' };
+      if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: { ...head, 'access-control-allow-methods': 'GET, POST', 'access-control-allow-headers': 'content-type', 'access-control-max-age': '86400' } });
+      return ['GET', 'POST', 'DELETE'].includes(req.method) ? score(req, env, say, head) : say(405, 'Not allowed', head);
     }
     if (url.pathname === '/play') return ORIGINS.includes(from) ? play(req, env, say) : say(403, 'Not allowed');
     const k = url.pathname.match(/^\/(k\/(?:el|en)\/\d{1,4})\.png$/);

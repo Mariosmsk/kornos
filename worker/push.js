@@ -5,6 +5,7 @@
 //   DELETE /push   { endpoint }: no more messages
 import { DurableObject } from 'cloudflare:workers';
 import { newKeys, send, unb64 } from './webpush.js';
+import { Passed } from './passed.js';
 import { events, night, notices, planes, warnings } from './watch.js';
 const SUBJECT = 'https://mariosmsk.github.io/kornos/', WARN = 'https://feeds.meteoalarm.org/feeds/meteoalarm-legacy-atom-cyprus';
 // only the push services of the browsers: the worker must not be made to call anyone else
@@ -16,7 +17,7 @@ const HELLO = { el: ['Οι ειδοποιήσεις άνοιξαν', 'Θα σο�
 export class Push extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
-    this.sql = ctx.storage.sql;
+    this.sql = ctx.storage.sql; this.passed = new Passed(ctx.storage);
     this.sql.exec(`CREATE TABLE IF NOT EXISTS subs (endpoint TEXT PRIMARY KEY, p256dh TEXT, auth TEXT, lang TEXT, air INTEGER, weather INTEGER, fire INTEGER);
       CREATE TABLE IF NOT EXISTS told (id TEXT PRIMARY KEY, kind TEXT, t INTEGER, until INTEGER);
       CREATE TABLE IF NOT EXISTS queue (n INTEGER PRIMARY KEY, endpoint TEXT, note TEXT, until INTEGER, tries INTEGER);`);
@@ -48,20 +49,21 @@ export class Push extends DurableObject {
     const now = Date.now(), asks = this.all('SELECT SUM(air) AS air, SUM(weather) AS weather, SUM(fire) AS fire, SUM(notice) AS notice FROM subs')[0];
     this.sql.exec('DELETE FROM told WHERE until < ?', now);
     const quiet = night(now), air = asks.air > 0 && !quiet, notes = [];
-    if (air || asks.weather > 0 || asks.fire > 0) {
-      // the fires and the lightning change slowly: without aircraft to look for, every five minutes is enough
+    {
       const five = Math.floor(now / 6e4) % 5 === 0;
       const [d, xml] = await Promise.all([
-        air || five ? fetch(this.env.LIVE, { signal: AbortSignal.timeout(25_000) }).then(r => r.ok ? r.json() : null).catch(() => null) : null,
+        fetch(this.env.LIVE, { signal: AbortSignal.timeout(25_000) }).then(r => r.ok ? r.json() : null).catch(() => null), // always: what passes is written down (passed.js)
         five && asks.weather > 0 ? fetch(WARN, { signal: AbortSignal.timeout(15_000) }).then(r => r.ok ? r.text() : '').catch(() => '') : '',
       ]);
       if (d) {
+        await this.passed.look(Array.isArray(d.up) ? d.up : [], Date.now()).catch(e => console.warn('passed', e));
         if (air) {
           const { out, aim } = planes(d.up ?? [], Date.now(), new Set(await this.ctx.storage.get('aim') ?? []));
           await this.ctx.storage.put('aim', [...aim]);
           notes.push(...out);
         }
-        notes.push(...events(d.ev ?? [], now));
+        // the fires and the lightning change slowly: without aircraft to look for, every five minutes is enough
+        if (air || five && (asks.weather > 0 || asks.fire > 0)) notes.push(...events(d.ev ?? [], now));
       }
       if (xml) notes.push(...warnings(xml, now));
     }
@@ -80,6 +82,7 @@ export class Push extends DurableObject {
     }
     await this.drain();
   }
+  async day() { return this.passed.today(); }
   async alarm() { await this.drain(); }
   async drain() {
     const now = Date.now(), keys = await this.keys();
@@ -114,4 +117,5 @@ export async function push(req, env, say, head) {
   const want = Object.fromEntries(['air', 'weather', 'fire', 'notice'].map(k => [k, k === 'notice' ? d.want?.[k] !== false : d.want?.[k] === true]));
   return await it.add({ endpoint, p256dh: keys.p256dh, auth: keys.auth, lang: d.lang === 'en' ? 'en' : 'el', want }) ? new Response(null, { status: 204, headers: head }) : say(503, 'Full', head);
 }
+export const passed = async (env, head) => Response.json(await env.PUSH.get(env.PUSH.idFromName('kornos')).day(), { headers: { ...head, 'cache-control': 'public, max-age=30' } });
 export const look = env => env.PUSH.get(env.PUSH.idFromName('kornos')).tick();

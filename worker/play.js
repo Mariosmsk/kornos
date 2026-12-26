@@ -10,7 +10,7 @@ const num = (v, most) => Number.isFinite(v) && Math.abs(v) <= most;
 
 // a name: letters of one alphabet, so that none looks like another, digits and spaces; no bad words that a list can catch
 const BAD = /μαλακ|γαμω|γαμη|γαμι[σε]|μουνι|πουτσ|πουταν|πουστ|καριολ|σκατ[αο]|αρχιδ|κωλο|ψωλ|χιτλερ|ναζι|malak|gamo|gami[es]|gamhs|mouni|pouts|putsa|poutan|putan|poust|kariol|skata|arxid|arhid|kolo[st]|psol|fuck|shit|cunt|nigg|bitch|whore|slut|porn|penis|dick|cock|pussy|sex|fag|hitler|nazi|admin/;
-function named(v) {
+export function named(v) {
   if (typeof v !== 'string') return null;
   const s = v.normalize('NFC').replace(/\s+/g, ' ').trim();
   if (!s) return '';
@@ -18,7 +18,7 @@ function named(v) {
   const bare = s.normalize('NFD').toLowerCase().replace(/ς/g, 'σ').replace(/[013457]/g, c => ({ 0: 'o', 1: 'i', 3: 'e', 4: 'a', 5: 's', 7: 't' })[c]).replace(/[^a-zα-ω]/g, '');
   return BAD.test(bare) || BAD.test(bare.replace(/(.)\1+/g, '$1')) ? null : s;
 }
-const same = s => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[ _-]/g, '');
+export const same = s => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[ _-]/g, '');
 
 export class Play extends DurableObject {
   moved = new Set(); speed = new WeakMap(); cache = new WeakMap(); timer = null; round = null;

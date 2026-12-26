@@ -37,3 +37,12 @@ new_sqlite_classes = ["Play"]
 
 [triggers]
 crons = ["* * * * *"]
+
+# the best scores of the games (score.js); SCORE_KEY, a secret, lets the owner take a name off
+[[durable_objects.bindings]]
+name = "SCORE"
+class_name = "Score"
+
+[[migrations]]
+tag = "score1"
+new_sqlite_classes = ["Score"]

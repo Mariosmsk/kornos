@@ -1,5 +1,6 @@
 // The Kouza Hunt (Κυνήγι Κούζας) of Living Kornos. © 2026 Marios S. Kyriakou. All rights reserved. See COPYRIGHT.
 // Ten little jars are hidden in the village, each near a place that its people know. One finds them by a clue, on foot or with the car; an arrow shows the way only when help is asked for.
+import { Scores } from './score-e321d4e8.js';
 const KEY = 'kouzakia', SAVE = KEY + '.v2', TOTAL = 10, RAD = Math.PI / 180, SEEN = 200;
 const CENTRE = 350, REACH = 1050, NEAR = 6; // metres from the old church; NEAR of the jars stand in the centre, the others further out
 const BY = 65, GAP = 45; // a jar is at most so far from its place, and at least so far from the next jar
@@ -22,6 +23,7 @@ export class Jars {
     Object.assign(this, o); // en, walk, drive, sound, model, X, Y, say, home, lang, quiet, street, places
     const { X } = this;
     try { const s = JSON.parse(localStorage.getItem(SAVE) ?? 'null'); if (s?.spots?.length === TOTAL && Array.isArray(s.got) && Array.isArray(s.aided)) this.st = s; localStorage.removeItem(KEY); this.name = localStorage.getItem(KEY + '.name') ?? ''; this.level = localStorage.getItem(KEY + '.level') ?? 'normal'; } catch {}
+    this.scores = this.en.scores = new Scores(this);
     this.arrow = X('span', { class: 'arrow', 'aria-hidden': 'true' }, '➤');
     this.count = X('span', { class: 'n' }); this.time = X('span', { class: 'time' }); this.far = X('span', { class: 'far' });
     this.bar = X('i');
@@ -60,7 +62,7 @@ export class Jars {
   // --- cards
   show(...parts) {
     this.listing = false;
-    this.card.replaceChildren(this.X('button', { class: 'x', 'aria-label': 'Close', onclick: () => this.shut() }, '×'), ...parts.filter(Boolean));
+    this.card.setAttribute('aria-label', this.Y('Kouza Hunt')); this.card.replaceChildren(this.X('button', { class: 'x', 'aria-label': 'Close', onclick: () => this.shut() }, '×'), ...parts.filter(Boolean));
     this.card.classList.remove('dressing'); this.card.hidden = false; this.card.scrollTop = 0; document.body.classList.add('kzopen');
     for (const k of ['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' ']) this.en.rig.press(k, false);
     this.card.querySelector('.pri')?.focus({ preventScroll: true });
@@ -87,7 +89,7 @@ export class Jars {
       : this.found ? [X('div', { class: 'kzsofar' }, X('span', {}, t('Βρήκες', 'Found')), X('b', {}, `${this.found} / ${TOTAL}`)), X('div', { class: 'kzbar' }, X('i', { style: `width:${this.found / TOTAL * 100}%` }))]
       : [X('ol', { class: 'steps' }, X('li', {}, 'Read the clue: a place nearby and the street.'), X('li', {}, 'Go there and find the jar.'), X('li', {}, 'Stuck? Help shows an arrow. Your certificate counts it.'))],
       X('div', { class: 'acts2' }, go('foot'), go('car')),
-      mode === 'alone' && this.found ? X('div', { class: 'links' }, X('button', { onclick: () => this.certificate() }, 'Certificate'), X('button', { onclick: () => this.again() }, 'New game')) : null);
+      X('div', { class: 'links' }, ...mode === 'alone' && this.found ? [X('button', { onclick: () => this.certificate() }, 'Certificate'), X('button', { onclick: () => this.again() }, 'New game')] : [], X('button', { onclick: () => this.scores.show(mode === 'bot' ? level : 'foot') }, t('🏆 Λίστα σκορ', '🏆 Best scores'))));
     this.listing = true;
   }
   // the menu again, when the number of those who hunt together changes while it is open
@@ -262,7 +264,7 @@ export class Jars {
     const now = performance.now(), d = (now - (this.last ?? now)) / 1000, s = this.st;
     this.last = now;
     if (!this.card.hidden) return;
-    s.time = (s.time || 0) + Math.min(d, 1);
+    s.time = (s.time || 0) + Math.min(d, 1); if (this.drive.on) s.drove = true;
     const t = clock(s.time);
     if (t !== this.told) { this.told = this.time.textContent = t; if (Math.floor(s.time) % 5 === 0) this.keep(); }
   }
@@ -321,6 +323,7 @@ export class Jars {
       X('div', { class: 'acts2' }, sheet ? X('button', { class: 'pri', onclick: () => this.share(paper, note) }, 'Share') : null,
         X('button', { class: sheet ? '' : 'pri', onclick: () => this.save(paper) }, 'Download'),
         won ? null : all ? X('button', { onclick: () => this.fresh() }, 'Play again') : X('button', { onclick: () => this.play() }, 'Continue the game'),
+        !won && all ? this.scores.button(Scores.alone(this.st), this.st) : null,
         won || all ? null : X('button', { onclick: () => this.again() }, 'New game')));
     this.paint(paper); document.fonts?.ready.then(() => this.paint(paper));
   }

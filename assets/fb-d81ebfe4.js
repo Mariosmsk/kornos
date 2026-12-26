@@ -6,10 +6,11 @@ let yes = false; try { yes = localStorage.getItem('lb.facebook') === '1'; } catc
 const allow = on => { yes = on; try { on ? localStorage.setItem('lb.facebook', '1') : localStorage.removeItem('lb.facebook'); } catch { /* private window */ } };
 let pages = null, failed = false, at = null, asked = null;
 // the list of the pages, our own file: read once, also for the number on the tab
-const load = then => (asked ??= fetch('./city/facebook.json').then(r => { if (!r.ok) throw Error(r.status); return r.json(); }).then(j => { pages = j; }, () => { failed = true; })).then(then);
+const load = then => (asked ??= fetch('./city/facebook.json', { cache: 'no-cache' }).then(r => { if (!r.ok) throw Error(r.status); return r.json(); }).then(j => { pages = j; }, () => { failed = true; })).then(then);
 const plugin = (url, w, h, en) => `https://www.facebook.com/plugins/page.php?${new URLSearchParams({ href: url, tabs: 'timeline', width: w, height: h, small_header: 'true', hide_cover: 'true', adapt_container_width: 'true', locale: en ? 'en_GB' : 'el_GR' })}`;
 // city/posts.json: the posts somebody wrote down by hand, [{"date": "2026-12-31 18:30", "title": "…", "page": "…", "url": "https://…"}]; the time may be left out
 let posts = null, past = null;
+let server = null, polled = 0, polling = false; // the list of the worker
 const zone = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Nicosia', hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
 const off = t => { const p = {}; for (const { type, value } of zone.formatToParts(t)) p[type] = value; return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute) - Math.floor(t / 6e4) * 6e4; };
 const moment = s => { const m = /^(\d{4})-(\d\d)-(\d\d)[ T](\d\d):(\d\d)$/.exec(String(s ?? '').trim()); if (!m) return null; const utc = Date.UTC(m[1], m[2] - 1, m[3], m[4], m[5]); return utc - off(utc - off(utc)); };
@@ -22,7 +23,7 @@ function row(p) {
   const m = /^(\d{4})-(\d\d)-(\d\d)(?:[ T](\d\d):(\d\d))?$/.exec(String(p?.date ?? '').trim()), text = String(p?.title ?? '').trim();
   if (!m || !text || p.url && !/^https:\/\//.test(p.url)) { console.warn('city/posts.json: a post needs a date (YYYY-MM-DD, or YYYY-MM-DD HH:MM), a title and, if there is one, an https address', p); return null; }
   const utc = Date.UTC(m[1], m[2] - 1, m[3], m[4] ?? 0, m[5] ?? 0), t = utc - off(utc - off(utc));
-  return p.row = { t, id: `${m[4] ? 'post' : 'postday'}:${p.url ?? text}`, g: 'notice', href: p.url, text, sub: String(p.page ?? '').trim(), from: p.url ? '[Facebook]' : '', w: .48, c: 'sev1', icon: 'flag', act() {}, ...event(p) };
+  return p.row = { t, id: `${m[4] ? 'post' : 'postday'}:${p.url ?? text}`, g: 'notice', href: p.url, text, sub: String(p.page ?? '').trim(), from: p.url ? '[Facebook]' : '', w: .48, c: 'sev1', icon: 'flag', act() {}, head: String(p.short ?? '').trim(), ...event(p) };
 }
 const one = (url, w, en) => `https://www.facebook.com/plugins/post.php?${new URLSearchParams({ href: url, show_text: 'true', width: w, locale: en ? 'en_GB' : 'el_GR' })}`;
 // what the map takes from others and does not get now. A short failure is not told: only one that lasts
@@ -74,9 +75,11 @@ export const Fb = {
     const put = () => {
       const h = Math.max(st.h || 0, more?.h || 0); box.classList.toggle('sized', h > 0); box.style.setProperty('--fh', Math.round(h) + 'px');
       if (low()) { for (const k of ['width', 'left', 'top', 'right', 'bottom']) box.style[k] = ''; document.body.classList.remove('feedlong', 'feedside'); return; }
-      const w = lim(Math.max(st.w || 300, more?.w || 0), 260, innerWidth - 16); box.style.width = w + 'px';
-      const left = lim(Number.isFinite(st.x) ? st.side === 'l' ? st.x : innerWidth - st.x - w : innerWidth - 18 - w, 8, innerWidth - w - 8), top = lim(st.y ?? 18, 8, Math.max(8, innerHeight - box.offsetHeight - 8));
+      const w = app.feedOpen ? lim(Math.max(st.w || 300, more?.w || 0), 260, innerWidth - 16) : 236; box.style.width = w + 'px';
+      const left = lim(Number.isFinite(st.x) ? st.side === 'l' ? st.x : innerWidth - st.x - w : innerWidth - 16 - w, 8, innerWidth - w - 8), top = lim(st.y ?? 16, 8, Math.max(8, innerHeight - box.offsetHeight - 8));
       Object.assign(box.style, { left: left + 'px', top: top + 'px', right: 'auto', bottom: 'auto' });
+      // never over the buttons of the map at the corner; and at the right side it is made wider from its left
+      const s = steer?.getBoundingClientRect(), floor = s?.width && left + w > s.left - 8 ? s.top - 8 : innerHeight - 8, room = floor - top - (box.offsetHeight - tall()); if (tall() && h > room) box.style.setProperty('--fh', Math.max(80, Math.round(room)) + 'px'); box.classList.toggle('docked', innerWidth - left - w <= 24);
       // long enough to meet what a notice opens at the lower right: that opens beside it
       const beside = left + w > innerWidth - 348 && top + box.offsetHeight + 8 > innerHeight * .42 - 18 && left - 342 > 190;
       document.body.classList.toggle('feedside', beside); if (beside) document.body.style.setProperty('--pr', innerWidth - left + 12 + 'px');
@@ -88,13 +91,13 @@ export const Fb = {
     put(); new ResizeObserver(put).observe(box); addEventListener('resize', put);
     let from = null, moved = false;
     const down = (e, how) => {
-      moved = false; if (e.button) return; const r = box.getBoundingClientRect(), t = tall();
+      moved = false; if (e.button) return; if (box.classList.contains('docked') && !low()) { if (how === 'br') how = 'h'; if (how === 'r') return; } const r = box.getBoundingClientRect(), t = tall();
       from = { how, id: e.pointerId, px: e.clientX, py: e.clientY, l: r.left, t: r.top, w: r.width, h: t, cap: t + (low() ? r.top - 74 : innerHeight - 8 - r.bottom), ly: e.clientY, lt: e.timeStamp, v: 0 }; e.currentTarget.setPointerCapture(e.pointerId);
     };
     const move = e => {
       if (!from || e.pointerId !== from.id) return; const f = from, dx = e.clientX - f.px, dy = e.clientY - f.py, up = low() ? -1 : 1;
       if (!moved) {
-        if ((low() ? Math.abs(dy) : Math.hypot(dx, dy)) < 6) return;
+        if ((low() ? Math.abs(dy) : Math.hypot(dx, dy)) < (f.how === 'move' ? 14 : 4)) return;
         if (f.how !== 'move' && f.how !== 'l' && f.how !== 'r' && !app.feedOpen) { if (dy * up < 0) return; app.foldFeed(); }
         moved = true; box.classList.add('held'); if (more) { st.w = Math.max(st.w || 300, more.w || 0); st.h = f.h; more = { h: 0, w: 0 }; }
       }
@@ -175,11 +178,17 @@ export const Fb = {
     e.preventDefault(); at = { url: row.href, post: true, text: row.text, name: row.sub, back: ui.feedPick }; ui.feedPick = 'facebook';
     ui.renderFeed();
   },
-  about: (X, en) => [X('div', { class: 'dh' }, X('h2', {}, en ? 'Privacy' : 'Απόρρητο')), X('p', { class: 'credits' }, en ? 'Posts and pages of Facebook are loaded only if you agree. Facebook then receives your IP address and details of your browser and may use cookies, under its own ' : 'Αναρτήσεις και σελίδες του Facebook φορτώνουν μόνο αν συμφωνήσεις. Τότε το Facebook παίρνει τη διεύθυνση IP και στοιχεία του browser σου και μπορεί να χρησιμοποιήσει cookies, με τη δική του ', X('a', { href: 'https://www.facebook.com/privacy/policy/', target: '_blank', rel: 'noopener noreferrer' }, en ? 'privacy policy' : 'πολιτική απορρήτου'), en ? '. You can take it back under each post. Visits are counted with GoatCounter. Your settings stay in your browser.' : '. Το αλλάζεις κάτω από κάθε ανάρτηση. Οι επισκέψεις μετριούνται με το GoatCounter. Οι ρυθμίσεις σου μένουν στον browser σου.')],
+  about: (X, en) => [X('div', { class: 'dh' }, X('h2', {}, en ? 'Privacy' : 'Απόρρητο')), X('p', { class: 'credits' }, en ? 'Posts and pages of Facebook are loaded only if you agree. Facebook then receives your IP address and details of your browser and may use cookies, under its own ' : 'Αναρτήσεις και σελίδες του Facebook φορτώνουν μόνο αν συμφωνήσεις. Τότε το Facebook παίρνει τη διεύθυνση IP και στοιχεία του browser σου και μπορεί να χρησιμοποιήσει cookies, με τη δική του ', X('a', { href: 'https://www.facebook.com/privacy/policy/', target: '_blank', rel: 'noopener noreferrer' }, en ? 'privacy policy' : 'πολιτική απορρήτου'), en ? '. You can take it back under each post. Visits are counted with GoatCounter. If you add a score to the list, its nickname, result and date are kept and everyone can see them. Your settings stay in your browser.' : '. Το αλλάζεις κάτω από κάθε ανάρτηση. Οι επισκέψεις μετριούνται με το GoatCounter. Αν βάλεις σκορ στη λίστα, κρατάμε το ψευδώνυμο, το αποτέλεσμα και την ημερομηνία, και τα βλέπουν όλοι. Οι ρυθμίσεις σου μένουν στον browser σου.')],
   left() { if (at?.post) at = null; this.room(false); },
-  // the aircraft and the buses that passed today stay in the list until midnight, also after the page is loaded again. They are kept in this browser only
+  // the aircraft and the buses that passed today. The worker writes all of them down, every minute; what this browser saw itself is added, and stands alone when the worker does not answer
+  seen: null, // { whole, from, missed } of the worker's list
+  ask(again) {
+    if (polling || document.hidden) return; polling = true; const local = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
+    fetch(local ? 'http://localhost:8787/passed' : 'https://kornos-kouza.mariosmsk.workers.dev/passed', { signal: AbortSignal.timeout(15e3) }).then(r => r.ok ? r.json() : Promise.reject(r.status)).then(j => { if (!Array.isArray(j.list) || !j.from) throw 'empty'; server = j; this.seen = { whole: j.whole, from: j.from, missed: j.missed }; }).catch(() => { if (server && Date.now() - polled > 9e5) { server = null; this.seen = null; } }).finally(() => { polled = Date.now(); polling = false; again(); });
+  },
   day(app, now, live) {
     const date = t => new Date(t).toLocaleDateString('en-CA', { timeZone: 'Asia/Nicosia' }), today = date(now), en = this.en; let list = past ?? [], dirty = false;
+    if (Date.now() - polled > 12e4) this.ask(() => app.renderFeed());
     try { const v = JSON.parse(localStorage.getItem('lb.passed') ?? '[]'); if (Array.isArray(v)) list = v; } catch { /* private window: only until the page closes */ }
     const all = list.length; list = list.filter(p => p && p.id && date(p.t) === today); dirty = list.length !== all;
     // seen again a little later it is the same pass, not another
@@ -187,10 +196,14 @@ export const Fb = {
     for (const [id, p] of app.headsUp.told) if (p.over && !p.sat) add('plane:' + id, p.t, 27e5, { who: p.who, more: p.more });
     for (const o of app.live.obs.values()) { const route = o.id.startsWith('bus:') && /γραμμή (\S+)/.exec(o.text)?.[1]; if (route) add(o.id, now, 12e5, { route }); }
     past = list; if (dirty) try { localStorage.setItem('lb.passed', JSON.stringify(list)); } catch { /* private window */ }
+    if (server?.day === today) {
+      const own = server.list.map(p => p.route ? p : { ...p, more: [p.alt ? en ? `${p.alt.toLocaleString('en-GB')} m up` : `${p.alt.toLocaleString('el-GR')} μ. ψηλά` : '', p.type, p.way].filter(Boolean).join(' · ') });
+      list = [...own, ...list.filter(p => !own.some(q => q.id === p.id && p.t < q.last + 27e5 && p.last > q.t - 27e5))];
+    }
     const shown = new Map(live.map(r => [r.id, r.t]));
     return list.filter(p => !(shown.has(p.id) && (p.route ? now - p.last < 12e5 : Math.abs(shown.get(p.id) - p.t) < 27e5))).map(p => {
       const id = p.id.slice(p.id.indexOf(':') + 1), bus = !!p.route;
-      return { t: p.t, id: p.id, day: p.id + p.t, g: bus ? 'transit' : 'sky', w: bus ? .8 : 1, c: 'o-observed', icon: bus ? 'transit' : 'plane', from: app.from([bus ? 'cyprus-buses' : 'aircraft']), sub: p.more ?? '',
+      return { t: p.t, id: p.id, who: p.who, route: p.route, day: p.id + p.t, g: bus ? 'transit' : 'sky', w: bus ? .8 : 1, c: 'o-observed', icon: bus ? 'transit' : 'plane', from: app.from([bus ? 'cyprus-buses' : 'aircraft']), sub: p.more ?? '',
         text: bus ? en ? `Route ${p.route} passed through Kornos` : `Η γραμμή ${p.route} πέρασε από τον Κόρνο` : en ? `${p.who} passed over Kornos` : `${p.who}: πέρασε πάνω από τον Κόρνο`,
         act: () => app.live.entities.has(id) && app.select({ t: 'entity', id }, true) };
     });
@@ -204,7 +217,7 @@ export const Fb = {
   // how the map opens: as set, or from farther back, so that every card of an event is in sight, clear of the panels
   view(base, all) {
     if (!this.cards) return base; const now = Date.now(), list = this.posts(now, () => { this.ready?.(); window.lb?.app.renderFeed(); }).filter(p => p.start && now < p.end); if (!list.length) return base;
-    const W = innerWidth, H = innerHeight, small = W <= 760, more = Math.min(H * .16, Math.max(0, list.length - 4) * 58), box = small ? [60, 312 + more, W - 60, H - (all ? 60 : 220)] : [290, 212 + more, W - 440, H - (all ? 60 : 215)];
+    const W = innerWidth, H = innerHeight, small = W <= 760, more = Math.min(H * .16, Math.max(0, list.length - 4) * 58), box = small ? [60, 170 + more, W - 112, H - 290] : [290, 212 + more, W - 440, H - (all ? 60 : 215)];
     if (box[2] - box[0] < 80 || box[3] - box[1] < 80) return all ? base : this.view(base, true);
     const f = H / 2 / Math.tan(Math.PI / 18), pts = [base, ...list];
     const see = v => { const { S, C, t } = v, q = pts.map(p => { const x = p.x - v.x, z = p.z - v.z, on = x * S - z * C, k = f / Math.max(1, v.dist + on * Math.cos(t)); return [W / 2 + (x * C + z * S) * k, H / 2 - on * Math.sin(t) * k]; }), X = q.map(a => a[0]), Y = q.map(a => a[1]); return [Math.min(...X), Math.min(...Y), Math.max(...X), Math.max(...Y)]; };

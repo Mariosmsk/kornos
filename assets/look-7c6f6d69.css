@@ -1,0 +1,185 @@
+/* © 2026 Marios S. Kyriakou. The look of Kornos v0.2, over index-*.css: first the tokens, then each part. Another community changes the tokens */
+:root{--clay:#b04a26;--edge:16px;--r-s:8px;--r-m:8px;--r-l:10px;--r-pill:99px;--sp:4px;--hit:32px;--soft:color-mix(in srgb,var(--acc) 11%,transparent);--soft2:color-mix(in srgb,var(--acc) 18%,transparent);--hair:color-mix(in srgb,var(--ink) 11%,transparent);--surface:#fdf8ef;--on-acc:#fff;--live:#2e7d4f;--lift:0 1px 2px #2a140a1f,0 6px 22px #2a140a2b;--ease:.18s cubic-bezier(.2,.7,.3,1);--nav:0px}
+/* the dark colours are given to the parts that stand on the map; cards of games and the like stay light */
+:root[data-theme=dark] :is(.mast,.rail,.feedbox,.steer,.drawer,.panel:not(.rm-mono),.card,.tbar,.matchbar,.toast){--ink:#f7ecdd;--dim:#f7ecddc2;--faint:#f7ecdd99;--line:#f7ecdd26;--bg:#2b1d16;--acc:#f0a27c;--surface:#2b1d16;--on-acc:#2b1409;--live:#7ccf9a;--olive:#b7c78a;--lift:0 1px 2px #0007,0 8px 26px #0008;--shade:var(--lift);color:var(--ink)}
+:is(.mast,.rail,.feedbox,.steer,.drawer,.panel:not(.rm-mono),.card,.tbar){background:var(--surface);border:1px solid var(--hair);border-radius:var(--r-m);box-shadow:var(--lift)}
+.panel:not(.rm-mono),.drawer{border-top:1px solid var(--hair);border-radius:var(--r-l)}
+:is(.mast,.rail,.feedbox,.drawer,.panel,.steer,.card) :is(button,a):focus-visible{outline:2px solid var(--acc);outline-offset:-2px}
+[data-theme=dark] :is(.drawer,.panel,.card,.tbar) :is(.pri,.chips .on),[data-theme=dark] .chips .on{color:var(--on-acc)}
+[data-theme=dark] .drawer :is(input:not([type=checkbox]):not([type=radio]):not([type=submit]),textarea,select),[data-theme=dark] .panel :is(input:not([type=checkbox]):not([type=radio]):not([type=submit]),textarea,select),[data-theme=dark] :is(.drawer,.panel) .fixbox fieldset span{background:#1d120d;color:var(--ink);border-color:var(--line)}
+[data-theme=dark] :is(.drawer,.panel) .fixbox input:checked+span{background:var(--acc);color:var(--on-acc)}
+[data-theme=dark] .panel.big,[data-theme=dark] .drawer:not([hidden])~.panel.big{background:#2b1d16}
+[data-theme=dark] .panel.slid .ptools:before{background:var(--surface)}
+[data-theme=dark] :is(.drawer,.panel) .prov b{color:var(--olive)}
+
+/* --- header */
+.mast .id:before{background:var(--clay)}[data-theme=dark] .mast .id:before{background:#e08358}
+.mast h1{font-weight:680;letter-spacing:-.015em}
+.mast p.over{font-weight:600;color:var(--acc)}
+.mast .clock{font-weight:680}
+.mast .tongue button{border-radius:var(--r-s)}.mast .tongue .on{background:var(--soft2);color:var(--acc)}
+.mast .getapp{color:var(--on-acc);border-radius:var(--r-s)}
+
+@media (min-width:761px){
+/* in one line, whatever the width of the menu; the menu starts where this ends (--mast, now.js) */
+.mast.mast{top:var(--edge);left:var(--edge);max-width:calc(100vw - 340px - 2*var(--edge))}
+.rail.rail{left:var(--edge)}
+.mast.mast:not(.folded)~:is(.rail,.drawer){top:calc(var(--edge) + 8px + var(--mast,72px))}
+.mast.mast:not(.folded)~.rail{max-height:calc(100vh - 2*var(--edge) - 8px - var(--mast,72px))}
+.mast.mast:not(.folded)~.drawer{max-height:calc(100vh - 2*var(--edge) - 8px - var(--mast,72px))!important}
+}
+
+/* --- menu: a list with names, or the pictures alone; the pictures stay where they are when it changes */
+.rail .ib{border-radius:var(--r-s);transition:background var(--ease),color var(--ease)}
+.rail .ib:hover:not(.on){background:var(--soft);color:var(--ink)}
+.rail .ib.on{background:var(--acc);color:var(--on-acc)}
+.rail .ib:active:not(.on){background:var(--soft2)}
+.rail .ib.mute svg,.rail .ib.mute span{text-decoration:none}
+.railtip{position:absolute;z-index:9;pointer-events:none!important;background:#3b2219;color:#fdf8ef;font-size:12.5px;font-weight:560;line-height:1;white-space:nowrap;padding:8px 10px;border-radius:var(--r-s);box-shadow:var(--lift);opacity:0;transform:translate(-4px,-50%);transition:opacity .15s,transform .15s}
+.railtip.on{opacity:1;transform:translate(0,-50%)}
+[data-theme=dark] .railtip{background:#f7ecdd;color:#2b1d16}
+@media (max-width:760px){.railtip{display:none}}
+@media (min-width:761px){
+.rail{--w:150px;--row:30px;--pad:9px;overflow-x:hidden!important;scrollbar-width:none;box-sizing:border-box}.rail::-webkit-scrollbar{display:none}
+.rail.rail:not(.folded){width:var(--w);min-width:0;padding:4px;gap:0;transition:width .18s cubic-bezier(.2,.7,.3,1)}
+.rail.rail.icons:not(.folded){--w:46px}
+.rail.rail:not(.folded)>.ib{position:relative;flex:none;height:var(--row);width:100%;justify-content:flex-start;gap:9px;padding:0 var(--pad);font-size:13.5px}
+.rail.rail>.ib svg{width:18px;height:18px;flex:none}
+.rail.rail.icons>.ib span:not(.count){display:block}
+.rail:not(.folded)>.ib>span:not(.count){margin-left:-4px;padding-left:4px;overflow:hidden;white-space:nowrap;transition:opacity .15s}
+.rail.icons>.ib>span:not(.count){opacity:0}
+.rail:not(.folded)>hr{flex:none;margin:4px 8px;height:1px;background:color-mix(in srgb,var(--ink) 20%,transparent)}
+.rail .ib .count{position:static;flex:none;background:var(--acc);color:var(--on-acc);padding:1px 4px;min-width:16px;box-sizing:border-box;text-align:center}
+.rail.rail.icons>.ib .count{display:block;position:absolute;top:1px;right:1px;min-width:14px;padding:0 3px;font-size:9.5px;line-height:14px}
+.rail.icons>.ib .count:empty,.rail .ib .count[hidden]{display:none!important}
+.rail.rail:not(.folded)>.words{order:-3;flex:none;display:grid;place-items:center;align-self:flex-end;width:36px;height:26px;margin:0;padding:0;border-radius:var(--r-s);color:var(--dim);text-decoration:none;transition:background var(--ease)}
+.rail.rail>.words:hover{background:var(--soft);color:var(--acc)}
+.rail>.words svg{transition:transform .18s}.rail.icons>.words svg{transform:rotate(180deg)}
+.rail.rail:not(.folded)>.fold{display:none}
+.rail.folded{border-radius:var(--r-m)}
+.rail.rail:not(.folded):not(.icons)~.drawer{left:calc(var(--edge) + 158px)}.rail.rail.icons:not(.folded)~.drawer{left:calc(var(--edge) + 54px)}
+.steer .herego{display:none!important}
+}
+/* tablets and other screens for fingers: taller rows */
+@media (min-width:761px) and (pointer:coarse){.rail{--row:40px;--pad:12px}.rail.rail:not(.folded):not(.icons){--w:166px}.rail.rail.icons:not(.folded){--w:52px}.rail.rail:not(.folded)>.words{width:42px;height:36px}.rail.rail:not(.folded):not(.icons)~.drawer{left:calc(var(--edge) + 174px)}.rail.rail.icons:not(.folded)~.drawer{left:calc(var(--edge) + 60px)}}
+/* low screens: closer, before one has to scroll */
+@media (min-width:761px) and (max-height:720px) and (pointer:fine){.rail{--row:28px}}
+
+/* --- the news */
+.feedbox{padding:6px 14px 2px}
+.feedhead{gap:8px;color:var(--ink);font-size:14px;font-weight:680;letter-spacing:-.01em;min-height:36px;padding:0}
+.feedhead b:not(:empty){min-width:18px;height:18px;box-sizing:border-box;border-radius:9px;background:var(--acc);color:var(--on-acc);font-size:11px;line-height:18px;text-align:center;padding:0 5px}
+.feedhead b.wait{background:none;color:var(--acc)}
+.feedhead i{margin-left:auto;margin-right:6px}
+.feedbox .bell,.feedbox .bell.on{min-width:32px;min-height:32px;padding:0;justify-content:center;border-radius:50%;background:var(--soft);color:var(--acc)}
+.feedbox .bell span{display:none}.feedbox .bell:not(.on):after{content:"";position:absolute;width:7px;height:7px;border-radius:50%;background:var(--acc);transform:translate(9px,-9px)}
+.feedbox .bell{position:relative}.feedbox .bell:hover{filter:none;background:var(--soft2)}
+.ni{fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.feedtabs,.feedbox .feedtabs{flex-wrap:wrap!important;overflow:visible;-webkit-mask:none;mask:none;gap:5px;padding:2px 0 9px;margin-bottom:5px;border-bottom:1px solid color-mix(in srgb,var(--ink) 20%,transparent);flex:0 0 100%;box-sizing:border-box}
+.feedtabs button{flex:none;display:inline-flex;align-items:center;gap:5px;min-height:28px;padding:3px 10px;border:0;background:var(--soft);color:var(--ink);font-size:12px;font-weight:540;transition:background var(--ease)}
+.feedtabs button svg{width:14px;height:14px;color:var(--acc)}.feedtabs button b{margin:0}
+.feedtabs button:hover{background:var(--soft2);color:var(--ink)}
+.feedtabs button.on{color:var(--on-acc)}.feedtabs button.on svg{color:inherit}
+.drawer .feedtabs{flex-basis:auto}
+.feedbox .feed{max-height:min(46vh,440px);margin-left:-8px;padding-left:8px;flex-basis:calc(100% + 18px)}
+.feed .nrow>:is(a,button){display:grid;grid-template-columns:50px minmax(0,1fr) auto;gap:0 6px;align-items:start;padding:6px;margin:0 -6px;width:calc(100% + 12px);border-radius:var(--r-s);text-align:left;transition:background var(--ease)}
+.feed .nrow>:is(a,button):hover{background:var(--soft)}.feed .nrow>:is(a,button):hover span{color:inherit}
+.feed .nrow time{color:var(--faint);font-size:11.5px;padding-top:2px;white-space:nowrap}
+.ntx{min-width:0;font-size:13.5px;line-height:1.38}.nsay{text-wrap:pretty}
+.ntx small{display:block;color:var(--acc);font-size:11.5px;font-weight:640;line-height:1.35}
+.feed .ntx em{color:var(--dim);font-size:12px;line-height:1.4}.feed .ntx em.from{font-size:11.5px;font-weight:620;color:var(--dim)}
+.nend{color:var(--faint);padding-top:2px}.nend svg{transition:transform var(--ease)}[aria-expanded=true]>.nend svg{transform:rotate(180deg)}
+.nrow.hero>:is(a,button){background:var(--soft);padding:9px 10px;margin:3px -6px 5px;border-radius:var(--r-m);grid-template-columns:46px minmax(0,1fr) auto}
+.nrow.hero>:is(a,button):hover{background:var(--soft2)}
+.nrow.hero:is(.sev2,.sev3)>:is(a,button){background:#c0361c1f}.feed .nrow:is(.sev2,.sev3) span{color:inherit}
+.nrow.unread .nsay:after{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--acc);margin-left:6px;vertical-align:1px}
+.nhead h3{margin:10px 0 2px;font-size:11.5px;font-weight:620;color:var(--faint)}.nhead:first-child h3{margin-top:0}
+.npass{list-style:none;margin:0 0 6px 56px;padding:0;border-left:2px solid var(--hair)}
+.feed .npass button{display:grid;grid-template-columns:42px 1fr;padding:4px 8px;font-size:12px;width:100%;color:var(--dim)}.feed .npass time{padding:0}
+.feed .fb :is(a,button){padding:8px 6px;margin:0 -6px;width:calc(100% + 12px);border-radius:var(--r-s)}.feed .fb :is(a,button):hover{background:var(--soft)}
+
+/* --- on the map: what is always there, what moves now, what is coming */
+.lb{text-shadow:0 0 2px #17100ce6,0 0 5px #17100cb3,0 1px 2px #17100c}
+.lb.loc{font-weight:500;letter-spacing:.02em}
+.lb.mark{font-size:12px;font-weight:600}
+.lb.st{border-radius:6px;background:#fff8e6e0}
+.many{pointer-events:auto;position:absolute;left:0;top:0;min-width:17px;height:17px;box-sizing:border-box;padding:0 4px;border-radius:9px;background:#fdf8ef;color:#3b2219;font:680 10.5px/17px var(--ui);text-align:center;box-shadow:0 1px 3px #0007;cursor:pointer}
+.many:before{content:"";position:absolute;inset:-9px}.many[hidden]{display:none}.many:hover{background:var(--clay);color:#fff}
+.vb{border-radius:var(--r-pill)!important}.vb:before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:#7ccf9a;margin-right:5px;vertical-align:1px}
+.evpin>button{border-radius:var(--r-m)}.evpin.open>button{border-radius:var(--r-m) var(--r-m) 0 0}.evpin.open .evmore{border-radius:0 0 var(--r-m) var(--r-m)}
+.steer button{border-radius:var(--r-s)}.steer button:hover{background:var(--soft)}
+.herego.on{background:var(--acc);color:var(--on-acc)}
+.matchbar button,.card .acts .pri{border-radius:var(--r-s)}
+.matchbar button{background:var(--surface);color:var(--ink);box-shadow:var(--lift)}
+
+/* --- phones: the menu is under the thumb, the map between two thin strips. While one walks, drives or plays, all is as before */
+@media (max-width:760px){
+body:not(.walking):not(.driving):not(.playing):not(.kzplay){--nav:calc(66px + env(safe-area-inset-bottom))}
+body:not(.walking):not(.driving):not(.playing):not(.kzplay) .rail{top:auto;bottom:calc(14px + env(safe-area-inset-bottom));grid-template-columns:repeat(5,1fr);padding:4px;border-radius:var(--r-l)}
+body:not(.walking):not(.driving):not(.playing):not(.kzplay) .rail:not(.all) #b-here{display:none}
+body:not(.walking):not(.driving):not(.playing):not(.kzplay) .rail .ib{font-size:11px;letter-spacing:-.02em;height:48px}
+.rail .ib svg{width:21px;height:21px}
+.rail #b-menu{order:-1}.rail #b-search{order:-5}.rail #b-walk{order:-4}.rail #b-drive{order:-3}.rail #b-places{order:-2}
+body:not(.walking):not(.driving):not(.playing):not(.kzplay) .rail.all{padding-bottom:8px;z-index:6}
+body:not(.walking):not(.driving):not(.playing):not(.kzplay) .rail.all .ib span{white-space:normal;line-height:1.05;text-align:center}
+body:not(.walking):not(.driving):not(.playing):not(.kzplay) .rail:not(.all):not(.folded)>.fold{display:none}
+body:not(.walking):not(.driving):not(.playing):not(.kzplay) .rail.all>.fold{display:none}
+body:not(.walking):not(.driving):not(.playing):not(.kzplay) .rail>.fold svg{transform:rotate(-90deg)}
+body:not(.walking):not(.driving):not(.playing):not(.kzplay) .rail.folded{padding:0;width:48px}
+body:not(.walking):not(.driving):not(.playing):not(.kzplay) .rail.folded>.fold svg{transform:rotate(90deg)}
+.mast,.mast:has(~.rail.folded){top:calc(8px + env(safe-area-inset-top));left:8px;right:8px;max-width:none;box-sizing:border-box;width:auto;padding:7px 40px 7px 10px!important}
+.mast.folded{right:auto}
+.mast .id{margin-bottom:2px;padding-left:36px;padding-right:74px!important}.mast .id:before{width:26px;height:32px}
+.mast p{font-size:12px;display:inline-block;margin-right:7px}.mast p.over{display:block;font-size:11px}.mast h1{font-size:15.5px}
+.mast .tongue{top:7px;right:7px}.mast .tongue button{padding:8px 8px}
+.mast:not(.folded)>.fold{bottom:1px;height:30px}
+.feedbox{left:8px;width:calc(100vw - 16px);box-sizing:border-box;border-radius:var(--r-l);bottom:calc(var(--nav) + 20px)}
+.feedhead{min-height:34px;font-size:14.5px}
+.feedtabs button{min-height:36px;font-size:12.5px;padding:4px 10px}
+.feed .nrow>:is(a,button){min-height:44px}.ntx{font-size:14.5px}.feed .ntx em{font-size:12.5px}.feed .nrow time{font-size:12px}
+.feed .npass button{min-height:36px;align-items:center;font-size:13px}
+.many:before{inset:-13px}
+body:not(.walking):not(.driving):not(.playing):not(.kzplay) .steer{bottom:calc(var(--nav) + 78px);right:8px}
+body:not(.walking) .matchbar{bottom:calc(var(--nav) + 78px)}
+body:not(.walking):not(.driving):not(.playing):not(.kzplay) :is(#tourbar,.card){bottom:calc(var(--nav) + 20px)}
+body:not(.walking):not(.driving):not(.playing):not(.kzplay) .tbar:not(#tourbar){top:calc(90px + env(safe-area-inset-top));bottom:auto}
+.steer .herego,.steer.folded>.herego{display:grid;height:38px}
+.panel:not(.big),.drawer,.hunt{border-radius:var(--r-l)}
+body:not(.walking):not(.driving):not(.playing):not(.kzplay) .drawer{top:auto;bottom:calc(var(--nav) + 20px);left:8px;right:8px;max-height:calc(100dvh - var(--nav) - 100px)!important;animation:nup .22s ease-out}
+body:not(.walking):not(.driving):not(.playing):not(.kzplay) .panel:not(.big){left:8px;right:8px;max-width:none;bottom:calc(var(--nav) + 20px)}
+body:not(.walking):not(.driving):not(.playing):not(.kzplay) .drawer{max-width:none}
+body:not(.walking):not(.driving):not(.playing):not(.kzplay) .hunt{left:8px;right:8px;bottom:calc(var(--nav) + 20px);max-height:46dvh}
+body:has(.hunt:not([hidden])):not(.walking):not(.driving):not(.playing):not(.kzplay) .steer{top:100px;bottom:auto}
+body:is(.walking,.driving) .rail #b-here{order:-1}
+body:is(.driving,.playing) .tbar{top:calc(76px + env(safe-area-inset-top));bottom:auto}
+.toast{top:calc(92px + env(safe-area-inset-top))}
+}
+@keyframes nup{from{transform:translateY(24px);opacity:0}}
+@media (prefers-reduced-motion:reduce){.drawer,.panel{animation:none!important}.rail,.rail *,.railtip,.feed *,.feedtabs button{transition:none!important}}
+@media (max-width:1100px){body:has(.drawer:not([hidden])) .matchbar{display:none}}
+/* --- zoom, turn, compass: one low row at the right corner that never goes away; what opens at the right stands above it */
+@media (min-width:761px){
+.steer.steer:not(.folded){display:flex!important;flex-direction:row;align-items:center;gap:1px;width:auto;height:auto;padding:4px;top:auto;left:auto;bottom:var(--edge);right:var(--edge);box-sizing:border-box}
+.steer.steer.folded{display:flex!important;padding:4px;top:auto;left:auto;bottom:var(--edge);right:var(--edge);width:auto}
+.steer.steer button{flex:none;width:34px;height:32px;margin:0;display:grid;place-items:center}
+.steer.steer>.fold,.steer.steer>.fold:hover{order:9;width:26px;height:32px}
+.steer.folded>:not(.fold){display:none!important}
+.steer.steer.steer{right:var(--edge)!important;z-index:3}
+:is(.walking,.driving,.playing,.kzplay,.ambient) .steer.steer{display:none!important}
+.hunt.hunt{bottom:66px;right:var(--edge);border-radius:var(--r-m)}
+.panel.panel:not(.big):not(.rm-mono){bottom:66px}
+body:not(.feedside) .panel.panel:not(.big):not(.rm-mono){right:var(--edge)}
+}
+@media (min-width:761px) and (pointer:coarse){.steer.steer button{width:42px;height:40px}.steer.steer>.fold,.steer.steer>.fold:hover{width:32px;height:40px}.panel.panel:not(.big):not(.rm-mono){bottom:74px}.hunt.hunt{bottom:74px}}
+@media (min-width:761px) and (max-width:1100px){.tbar.tbar,#tourbar{bottom:78px}.matchbar.matchbar{bottom:136px}body:has(.panel:not([hidden])) .matchbar{display:none}.mast.mast~.drawer.drawer{max-height:calc(100vh - 88px - var(--mast,72px))!important}}
+/* --- the map alone */
+.maponly :is(.mast,.rail,.feedbox,.matchbar,.mailto),.maponly .steer>:not(.whole){display:none!important}
+.maponly{--nav:0px!important}
+.maponly .steer.steer{display:flex!important;padding:4px;width:auto}
+.maponly .steer .whole{color:var(--acc)}
+:is(.mast,.rail,.feedbox){animation:nin .18s ease-out}@keyframes nin{from{opacity:0}}
+@media (max-width:760px){.steer .whole{display:grid}.steer.folded>.whole{display:grid!important;height:38px}body.maponly.maponly:not(.walking) .steer.steer{bottom:16px;top:auto}}
+@media (prefers-reduced-motion:reduce){:is(.mast,.rail,.feedbox){animation:none}}
+/* at the right side the corner that makes it larger is the left one */
+.feedbox.docked .edge.br:before{display:none}.feedbox.docked .edge.br{cursor:ns-resize}.feedbox.docked .edge.r{cursor:default}
+.feedbox.docked .edge.bl:before{content:"";position:absolute;left:9px;bottom:9px;width:8px;height:8px;border:solid var(--ink);border-width:0 0 2px 2px;opacity:.45;border-radius:0 0 0 2px}.feedbox.docked .edge.bl:hover:before{opacity:.8}

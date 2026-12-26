@@ -212,7 +212,7 @@ export class Life {
     if (g.half === 1) { g.half = 2; g.kicks = 1; g.wait = 7; g.back = true; g.hung = true; this.whistle(.45, 1); if (this.on) { this.keep(); this.say(`${this.t('Ημίχρονο!', 'Half-time!')} ${res}`); } return; }
     g.over = .01; g.wait = 0; g.back = false; g.hung = false; this.whistle(.4, .4, 1.3);
     if (k !== v) { g.joy = k > v ? 6 : 0; for (const p of g.men) if (p.side === (k > v ? 0 : 1)) p.cheer = 5 + rnd(); }
-    if (this.on) { this.forget(); this.say(`${this.t('Τέλος αγώνα!', 'Full time!')} ${res}`); }
+    if (this.on) { this.forget(); this.say(`${this.t('Τέλος αγώνα!', 'Full time!')} ${res}`); if (k > v) setTimeout(() => { if (this.on && this.game === g) this.en.scores?.offer({ g: 'match', a: k, b: v }); }, 3000); }
   }
   // somebody goes to a place, gathering speed and losing it as a body does, and turns the way they run, or to the ball
   go(p, u, v, top, dt) {
@@ -559,7 +559,7 @@ export class Life {
     this.score = X('b', {}, ''); this.time = X('time', {}, '00:00'); this.dots = X('button', { type: 'button', class: 'more', 'aria-expanded': 'false', 'aria-label': this.t('Επιλογές αγώνα', 'Match options'), onclick: () => this.menu(!this.hud.classList.contains('open')) }, '⋯'); this.want = [0, 0, false]; this.stick = [0, 0];
     this.hud = X('div', { class: 'walkbar playbar', hidden: true }, X('div', { class: 'score' }, X('img', { src: './city/kornosfc.png', alt: '' }), X('span', {}, this.t('Κόρνος', 'Kornos')), this.score, X('span', { class: 'away' }, this.t('Φιλοξενούμενοι', 'Visitors')), this.time, this.dots),
       X('p', { class: 'keys' }, this.t('Βελάκια ή WASD για τρέξιμο, Shift για σπριντ, κενό για πάσα (ή για να ζητήσεις μπάλα), F για σουτ ή για να κλέψεις την μπάλα, Q και E για να κοιτάξεις γύρω.', 'Arrows or WASD to run, Shift to sprint, Space to pass (or to call for the ball), F to shoot or to steal the ball, Q and E to look around.')),
-      X('p', { class: 'see' }, X('button', { type: 'button', onclick: () => this.fresh() }, this.t('Νέο παιχνίδι', 'New match')), X('button', { type: 'button', onclick: () => this.leave() }, this.t('Βγες από το παιχνίδι', 'Leave the match')), X('button', { type: 'button', onclick: () => this.end() }, this.t('Τέλος φιλικού', 'End the friendly'))));
+      X('p', { class: 'see' }, X('button', { type: 'button', onclick: () => this.fresh() }, this.t('Νέο παιχνίδι', 'New match')), X('button', { type: 'button', onclick: () => { this.menu(false); this.en.scores?.show('match'); } }, this.t('Λίστα σκορ', 'Best scores')), X('button', { type: 'button', onclick: () => this.leave() }, this.t('Βγες από το παιχνίδι', 'Leave the match')), X('button', { type: 'button', onclick: () => this.end() }, this.t('Τέλος φιλικού', 'End the friendly'))));
     const knob = X('i', {}), base = X('div', { class: 'stick' }, knob), drag = e => { const r = base.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * 2 - 1, y = (e.clientY - r.top) / r.height * 2 - 1, n = Math.max(1, Math.hypot(x, y)); this.stick = [x / n, -y / n]; knob.style.transform = `translate(${x / n * 36}px,${y / n * 36}px)`; }, drop = () => { this.stick = [0, 0]; knob.style.transform = ''; };
     base.addEventListener('pointerdown', e => { base.setPointerCapture(e.pointerId); drag(e); }); base.addEventListener('pointermove', e => { if (base.hasPointerCapture(e.pointerId)) drag(e); });
     for (const k of ['pointerup', 'pointercancel', 'lostpointercapture']) base.addEventListener(k, drop);
