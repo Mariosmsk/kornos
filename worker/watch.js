@@ -1,6 +1,7 @@
 // © 2026 Marios S. Kyriakou. All rights reserved.
 // What is worth a message: aircraft about to pass over Kornos, lightning and official warnings, fires.
-// Each is { id, kind: air|weather|fire, until, el: [title, text], en: [title, text] }.
+// And the announcements of city/posts.json that say "notify": true.
+// Each is { id, kind: air|weather|fire|notice, until, el: [title, text], en: [title, text] }.
 const HOME = { lat: 34.9226, lon: 33.393 }, AREA = [34.4, 32.1, 35.85, 34.75]; // as in the map (headsUp)
 const R = 6371e3, RAD = Math.PI / 180;
 const NEAR = 2000, OVER = 2500, SOON = 300, SURE = 120; // metres, metres, seconds, seconds
@@ -55,6 +56,17 @@ export function events(ev, now) {
       id: e.id, kind: fire ? 'fire' : 'weather', until: now + (fire ? 6 * 36e5 : 18e5), el: [`${icon} ${e.title}`, e.detail ?? ''],
       en: fire ? [`${icon} Possible fire near Kornos`, 'A satellite saw something very hot. It may be branches being burnt. This is not an official warning. If you see a fire, call 112 or 1407.'] : [`${icon} Lightning near Kornos`, 'Seen by the Meteosat satellite, with some delay.'],
     };
+  });
+}
+
+// the announcements written down by hand: only those with "notify": true, on their own day; one of something that will take place also the day after
+const date = t => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Nicosia', year: 'numeric', month: '2-digit', day: '2-digit' }).format(t);
+export function notices(posts, now) {
+  const today = date(now), before = date(now - 864e5);
+  return (Array.isArray(posts) ? posts : []).filter(p => p?.notify === true && typeof p.title === 'string' && p.title.trim() && (String(p.date).slice(0, 10) === today || p.start && String(p.date).slice(0, 10) === before && String(p.start).slice(0, 10) >= today)).map(p => {
+    let h = 2166136261; for (const c of String(p.url ?? p.title.trim())) h = Math.imul(h ^ c.codePointAt(0), 16777619);
+    const [head, ...rest] = p.title.trim().split(/(?<=[!;])\s+|:\s+/), text = [p.short || head, rest.join(' ') || String(p.page ?? '')].map(s => s.slice(0, 300));
+    return { id: `notice:${(h >>> 0).toString(36)}`, kind: 'notice', until: now + 6 * 36e5, el: text, en: text };
   });
 }
 

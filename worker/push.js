@@ -1,16 +1,16 @@
 // © 2026 Marios S. Kyriakou. All rights reserved.
 // Messages to the phones that asked for them. One object keeps the phones and what was told; it looks at the sky once a minute.
 //   GET    /push   { key }: our public key
-//   POST   /push   { sub, want: { air, weather, fire }, lang }: a phone, or what it wants now
+//   POST   /push   { sub, want: { air, weather, fire, notice }, lang }: a phone, or what it wants now
 //   DELETE /push   { endpoint }: no more messages
 import { DurableObject } from 'cloudflare:workers';
 import { newKeys, send, unb64 } from './webpush.js';
-import { events, night, planes, warnings } from './watch.js';
+import { events, night, notices, planes, warnings } from './watch.js';
 const SUBJECT = 'https://mariosmsk.github.io/kornos/', WARN = 'https://feeds.meteoalarm.org/feeds/meteoalarm-legacy-atom-cyprus';
 // only the push services of the browsers: the worker must not be made to call anyone else
 const HOSTS = /^(fcm\.googleapis\.com|([\w-]+\.)*push\.services\.mozilla\.com|([\w-]+\.)*push\.apple\.com|([\w-]+\.)*notify\.windows\.com)$/;
 const MOST = 2000, BATCH = 40; // phones; messages at a time, as the free plan allows 50 requests
-const PLANES = 3, HOUR = 36e5, AGAIN = { air: 27e5, weather: 864e5, fire: 864e5 };
+const PLANES = 3, HOUR = 36e5, AGAIN = { air: 27e5, weather: 864e5, fire: 864e5, notice: 3 * 864e5 };
 const HELLO = { el: ['Οι ειδοποιήσεις άνοιξαν', 'Θα σου γράφουμε για ό,τι διάλεξες. Αλλάζει από τις Ρυθμίσεις.'], en: ['Notifications are on', 'You will hear about what you chose. Change it in the settings.'] };
 
 export class Push extends DurableObject {
@@ -20,6 +20,8 @@ export class Push extends DurableObject {
     this.sql.exec(`CREATE TABLE IF NOT EXISTS subs (endpoint TEXT PRIMARY KEY, p256dh TEXT, auth TEXT, lang TEXT, air INTEGER, weather INTEGER, fire INTEGER);
       CREATE TABLE IF NOT EXISTS told (id TEXT PRIMARY KEY, kind TEXT, t INTEGER, until INTEGER);
       CREATE TABLE IF NOT EXISTS queue (n INTEGER PRIMARY KEY, endpoint TEXT, note TEXT, until INTEGER, tries INTEGER);`);
+    // the announcements came later: who had messages before has to choose them
+    if (!this.all("SELECT 1 FROM pragma_table_info('subs') WHERE name = 'notice'").length) this.sql.exec('ALTER TABLE subs ADD COLUMN notice INTEGER DEFAULT 0');
   }
   all(q, ...a) { return this.sql.exec(q, ...a).toArray(); }
   async keys() {
@@ -33,7 +35,7 @@ export class Push extends DurableObject {
   async add({ endpoint, p256dh, auth, lang, want }) {
     const old = this.all('SELECT 1 FROM subs WHERE endpoint = ?', endpoint).length;
     if (!old && this.all('SELECT COUNT(*) AS n FROM subs')[0].n >= MOST) return false;
-    this.sql.exec('INSERT OR REPLACE INTO subs VALUES (?, ?, ?, ?, ?, ?, ?)', endpoint, p256dh, auth, lang, +want.air, +want.weather, +want.fire);
+    this.sql.exec('INSERT OR REPLACE INTO subs (endpoint, p256dh, auth, lang, air, weather, fire, notice) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', endpoint, p256dh, auth, lang, +want.air, +want.weather, +want.fire, +want.notice);
     if (!old) { const [title, body] = HELLO[lang]; this.put(endpoint, { title, body, tag: 'hello' }, Date.now() + HOUR); await this.ctx.storage.setAlarm(Date.now()); }
     return true;
   }
@@ -42,7 +44,7 @@ export class Push extends DurableObject {
 
   // every minute
   async tick() {
-    const now = Date.now(), asks = this.all('SELECT SUM(air) AS air, SUM(weather) AS weather, SUM(fire) AS fire FROM subs')[0];
+    const now = Date.now(), asks = this.all('SELECT SUM(air) AS air, SUM(weather) AS weather, SUM(fire) AS fire, SUM(notice) AS notice FROM subs')[0];
     this.sql.exec('DELETE FROM told WHERE until < ?', now);
     const quiet = night(now), air = asks.air > 0 && !quiet, notes = [];
     if (air || asks.weather > 0 || asks.fire > 0) {
@@ -61,6 +63,11 @@ export class Push extends DurableObject {
         notes.push(...events(d.ev ?? [], now));
       }
       if (xml) notes.push(...warnings(xml, now));
+    }
+    // not at night: they are told in the morning, if it is still their day
+    if (asks.notice > 0 && !quiet) {
+      const posts = await fetch(`${this.env.POSTS}?t=${Math.floor(now / 6e4)}`, { signal: AbortSignal.timeout(15_000) }).then(r => r.ok ? r.json() : null).catch(() => null);
+      notes.push(...notices(posts, now));
     }
     let left = PLANES - this.all("SELECT COUNT(*) AS n FROM told WHERE kind = 'air' AND t > ?", now - HOUR)[0].n;
     for (const n of notes) {
@@ -102,7 +109,7 @@ export async function push(req, env, say, head) {
   const { endpoint, keys } = d?.sub ?? {}; let to;
   try { to = new URL(endpoint); } catch { /* not an address */ }
   if (to?.protocol !== 'https:' || to.port || !HOSTS.test(to.hostname) || endpoint.length > 1000 || !is(keys?.p256dh, 65) || !is(keys?.auth, 16)) return say(400, 'Not a subscription', head);
-  const want = Object.fromEntries(['air', 'weather', 'fire'].map(k => [k, d.want?.[k] === true]));
+  const want = Object.fromEntries(['air', 'weather', 'fire', 'notice'].map(k => [k, d.want?.[k] === true]));
   return await it.add({ endpoint, p256dh: keys.p256dh, auth: keys.auth, lang: d.lang === 'en' ? 'en' : 'el', want }) ? new Response(null, { status: 204, headers: head }) : say(503, 'Full', head);
 }
 export const look = env => env.PUSH.get(env.PUSH.idFromName('kornos')).tick();

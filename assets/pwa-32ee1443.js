@@ -1,7 +1,7 @@
 // © 2026 Marios S. Kyriakou. All rights reserved.
 // The map as an app on the phone, and its messages when it is closed (sw.js, worker/push.js)
 const SERVER = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? 'http://localhost:8787/push' : 'https://kornos-kouza.mariosmsk.workers.dev/push';
-const KINDS = [['weather', 'Severe weather and lightning'], ['fire', 'Fires nearby'], ['air', 'Aircraft passing over the village']];
+const KINDS = [['weather', 'Severe weather and lightning'], ['fire', 'Fires nearby'], ['air', 'Aircraft passing over the village'], ['notice', ['Ανακοινώσεις του χωριού', 'Announcements of the village']]];
 const get = (k, d) => { try { return JSON.parse(localStorage.getItem('lb.' + k) ?? 'null') ?? d; } catch { return d; } }, put = (k, v) => { try { localStorage.setItem('lb.' + k, JSON.stringify(v)); } catch { /* private window */ } };
 const iPhone = /iPhone|iPad|iPod/.test(navigator.userAgent) || /Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1, phone = iPhone || /Android/.test(navigator.userAgent);
 const asApp = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
@@ -32,7 +32,8 @@ const MAIN = /assets\/index-[0-9a-f]{8}\.js/, mine = MAIN.exec(document.querySel
 let checked = Date.now(), later = '';
 
 export const Pwa = {
-  want: { weather: true, fire: true, air: false, ...get('want', {}) },
+  // who had messages before the announcements came has to choose them
+  want: { weather: true, fire: true, air: false, notice: !get('pushed', null), ...get('want', {}) },
   // the address of this phone, and the language it was told
   told: get('pushed', null),
   get on() { return can && !!this.told && Notification.permission === 'granted'; },
@@ -53,6 +54,7 @@ export const Pwa = {
   },
   // what a message was about. The map may still be loading, or have slept in the background with old positions: wait for new ones
   async show(id, title, told, spot) {
+    if (id.startsWith('notice:')) return this.notice(id.slice(7));
     let since = 0; const turn = ++looking, sel = app.sel, air = id.startsWith('aircraft:');
     for (let end = Date.now() + 3e4; Date.now() < end; await new Promise(r => setTimeout(r, 300))) {
       if (turn !== looking || app.sel !== sel) return; // another message, or they chose something themselves
@@ -75,6 +77,17 @@ export const Pwa = {
       }
     }
     if (air) this.card(/^✈ (.{1,60}?)(?::| is over | will pass )/.exec(title ?? '')?.[1], null, told);
+  },
+  // an announcement of city/posts.json; its id is made as in worker/watch.js (notices)
+  async notice(id) {
+    const brief = s => { let h = 2166136261; for (const c of String(s)) h = Math.imul(h ^ c.codePointAt(0), 16777619); return (h >>> 0).toString(36); };
+    try {
+      const p = (await (await fetch('./city/posts.json', { cache: 'no-cache' })).json()).find(p => brief(p.url ?? p.title.trim()) === id); if (!p) return;
+      for (let end = Date.now() + 6e4; document.querySelector('.boot:not(.out)') && Date.now() < end;) await new Promise(r => setTimeout(r, 300));
+      const el = (t, c, ...k) => { const n = document.createElement(t); if (c) n.className = c; n.append(...k); return n; }, link = /^https:\/\//.test(p.url ?? ''), go = el(link ? 'a' : 'div', 'go', el('span', '', el('b', '', p.title), el('em', '', `${p.page ?? ''}${link ? ' · Facebook ↗' : ''}`))), no = el('button', 'no', '×'), box = el('div', 'hu asis', go, no);
+      if (link) { go.href = p.url; go.target = '_blank'; go.rel = 'noopener noreferrer'; }
+      no.type = 'button'; no.setAttribute('aria-label', lang() === 'en' ? 'Close' : 'Κλείσιμο'); no.onclick = () => box.remove(); app.headsUp.box.replaceChildren(box);
+    } catch { /* it is in the list too */ }
   },
   // is it coming, over the village, or gone? p: where it is now, null when it is not seen any more
   card(who, p, told) {
@@ -119,7 +132,7 @@ export const Pwa = {
       sub ??= await r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: ours });
     }
     await tell('POST', { sub: sub.toJSON(), want: this.want, lang: lang() });
-    put('pushed', this.told = { endpoint: sub.endpoint, lang: lang() });
+    put('want', this.want); put('pushed', this.told = { endpoint: sub.endpoint, lang: lang() });
   },
   async leave() {
     const old = this.told; put('pushed', this.told = null);
@@ -183,7 +196,7 @@ export const Pwa = {
     const cards = [X('div', { class: 'dh' }, X('h2', {}, en ? 'Announcements' : 'Ανακοινώσεις')), a.sw(en ? 'Show them on the map' : 'Να φαίνονται στον χάρτη', get('pins', true), e => { put('pins', e); dispatchEvent(new Event('lb:pins')); }), X('p', { class: 'quiet' }, en ? 'The red cards over the buildings. They always stay in the list of what is happening now.' : 'Οι κόκκινες κάρτες πάνω από τα κτίρια. Στη λίστα «Τι γίνεται τώρα» μένουν πάντα.')];
     if (!('Notification' in window)) return [...out, ...cards, ...first ? [] : app1];
     out.push(X('div', { class: 'dh pwanote' }, X('h2', {}, 'Notifications')), a.sw(on ? en ? 'On' : 'Ενεργές' : en ? 'Turn on' : 'Ενεργοποίηση', on, e => this.turn(e)));
-    if (this.on) out.push(...KINDS.map(([k, name]) => { const l = a.sw(name, this.want[k], e => this.pick(k, e)); l.classList.add('sub'); return l; }));
+    if (this.on) out.push(...KINDS.map(([k, name]) => { const l = a.sw(Array.isArray(name) ? name[+en] : name, this.want[k], e => this.pick(k, e)); l.classList.add('sub'); return l; }));
     out.push(X('p', { class: Notification.permission === 'denied' ? 'quiet pwano' : 'quiet' }, Notification.permission === 'denied' ? 'Notifications are blocked for this site. Allow them in the settings of the browser.' : this.on ? 'They come also when the map is closed. Aircraft: up to 3 an hour, not from 10 at night to 7 in the morning. For emergencies follow the official channels and 112.'
       : on ? 'Notifications cover severe weather, emergency alerts and major disruptions while this tab is open.' : 'Severe weather, fires and, if you like, aircraft. They come also when the map is closed.'));
     return [...out, ...cards, ...app1];
