@@ -1,5 +1,5 @@
 // What answers to the pointer: the building under it, the people of the village, and the match on the pitch. The engine is handed in by the main bundle.
-import { GEAR } from './local-8c1c331d.js';
+import { GEAR } from './local-847133db.js';
 const ACC = [.93, .42, .18], rnd = Math.random, clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 // the pitch of Kornos: its middle, the way along it and the way across, in metres of the map
 const hourAt = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Nicosia', hourCycle: 'h23', hour: '2-digit' });
