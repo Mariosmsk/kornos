@@ -20,8 +20,9 @@ export class Push extends DurableObject {
     this.sql.exec(`CREATE TABLE IF NOT EXISTS subs (endpoint TEXT PRIMARY KEY, p256dh TEXT, auth TEXT, lang TEXT, air INTEGER, weather INTEGER, fire INTEGER);
       CREATE TABLE IF NOT EXISTS told (id TEXT PRIMARY KEY, kind TEXT, t INTEGER, until INTEGER);
       CREATE TABLE IF NOT EXISTS queue (n INTEGER PRIMARY KEY, endpoint TEXT, note TEXT, until INTEGER, tries INTEGER);`);
-    // the announcements came later: who had messages before has to choose them
-    if (!this.all("SELECT 1 FROM pragma_table_info('subs') WHERE name = 'notice'").length) this.sql.exec('ALTER TABLE subs ADD COLUMN notice INTEGER DEFAULT 0');
+    // the announcements came later: on for everybody, once; after that it is as each one chooses
+    if (!this.all("SELECT 1 FROM pragma_table_info('subs') WHERE name = 'notice'").length) this.sql.exec('ALTER TABLE subs ADD COLUMN notice INTEGER DEFAULT 1');
+    if (!this.all("SELECT 1 FROM told WHERE id = 'all:notice'").length) { this.sql.exec('UPDATE subs SET notice = 1'); this.sql.exec("INSERT INTO told VALUES ('all:notice', 'mark', 0, 9000000000000000)"); }
   }
   all(q, ...a) { return this.sql.exec(q, ...a).toArray(); }
   async keys() {
@@ -74,7 +75,8 @@ export class Push extends DurableObject {
       if (this.all('SELECT 1 FROM told WHERE id = ?', n.id).length || n.kind === 'air' && left-- <= 0) continue;
       // told once and for all phones: what was not asked for now is not told later either
       this.sql.exec('INSERT INTO told VALUES (?, ?, ?, ?)', n.id, n.kind, now, now + Math.max(AGAIN[n.kind], HOUR));
-      for (const s of this.all(`SELECT endpoint, lang FROM subs WHERE ${n.kind} = 1`)) { const [title, body] = n[s.lang]; this.put(s.endpoint, { title, body, tag: n.id, spot: n.spot }, n.until); }
+      const to = this.all(`SELECT endpoint, lang FROM subs WHERE ${n.kind} = 1`); console.log('told', n.id, 'to', to.length, 'phones');
+      for (const s of to) { const [title, body] = n[s.lang]; this.put(s.endpoint, { title, body, tag: n.id, spot: n.spot }, n.until); }
     }
     await this.drain();
   }
@@ -109,7 +111,7 @@ export async function push(req, env, say, head) {
   const { endpoint, keys } = d?.sub ?? {}; let to;
   try { to = new URL(endpoint); } catch { /* not an address */ }
   if (to?.protocol !== 'https:' || to.port || !HOSTS.test(to.hostname) || endpoint.length > 1000 || !is(keys?.p256dh, 65) || !is(keys?.auth, 16)) return say(400, 'Not a subscription', head);
-  const want = Object.fromEntries(['air', 'weather', 'fire', 'notice'].map(k => [k, d.want?.[k] === true]));
+  const want = Object.fromEntries(['air', 'weather', 'fire', 'notice'].map(k => [k, k === 'notice' ? d.want?.[k] !== false : d.want?.[k] === true]));
   return await it.add({ endpoint, p256dh: keys.p256dh, auth: keys.auth, lang: d.lang === 'en' ? 'en' : 'el', want }) ? new Response(null, { status: 204, headers: head }) : say(503, 'Full', head);
 }
 export const look = env => env.PUSH.get(env.PUSH.idFromName('kornos')).tick();

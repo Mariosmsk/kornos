@@ -32,8 +32,8 @@ const MAIN = /assets\/index-[0-9a-f]{8}\.js/, mine = MAIN.exec(document.querySel
 let checked = Date.now(), later = '';
 
 export const Pwa = {
-  // who had messages before the announcements came has to choose them
-  want: { weather: true, fire: true, air: false, notice: !get('pushed', null), ...get('want', {}) },
+  // the announcements are on until somebody turns them off themselves ('chose')
+  want: { weather: true, fire: true, air: false, ...get('want', {}), notice: get('chose', false) ? get('want', {}).notice !== false : true },
   // the address of this phone, and the language it was told
   told: get('pushed', null),
   get on() { return can && !!this.told && Notification.permission === 'granted'; },
@@ -153,7 +153,7 @@ export const Pwa = {
   },
   async pick(k, on) {
     const old = this.want; this.want = { ...old, [k]: on };
-    try { await this.join(); put('want', this.want); } catch { this.want = old; app.say(app.Y('That was not saved. Try again later.')); again(); }
+    try { await this.join(); put('want', this.want); if (k === 'notice') put('chose', true); } catch { this.want = old; app.say(app.Y('That was not saved. Try again later.')); again(); }
   },
   async offer() {
     const e = ask;
@@ -198,7 +198,7 @@ export const Pwa = {
     out.push(X('div', { class: 'dh pwanote' }, X('h2', {}, 'Notifications')), a.sw(on ? en ? 'On' : 'Ενεργές' : en ? 'Turn on' : 'Ενεργοποίηση', on, e => this.turn(e)));
     if (this.on) out.push(...KINDS.map(([k, name]) => { const l = a.sw(Array.isArray(name) ? name[+en] : name, this.want[k], e => this.pick(k, e)); l.classList.add('sub'); return l; }));
     out.push(X('p', { class: Notification.permission === 'denied' ? 'quiet pwano' : 'quiet' }, Notification.permission === 'denied' ? 'Notifications are blocked for this site. Allow them in the settings of the browser.' : this.on ? 'They come also when the map is closed. Aircraft: up to 3 an hour, not from 10 at night to 7 in the morning. For emergencies follow the official channels and 112.'
-      : on ? 'Notifications cover severe weather, emergency alerts and major disruptions while this tab is open.' : 'Severe weather, fires and, if you like, aircraft. They come also when the map is closed.'));
+      : on ? 'Notifications cover severe weather, emergency alerts and major disruptions while this tab is open.' : en ? 'Severe weather, fires, announcements of the village and, if you like, aircraft. They come also when the map is closed.' : 'Έντονος καιρός, φωτιές, ανακοινώσεις του χωριού και, αν θέλεις, αεροπλάνα. Έρχονται και με κλειστό τον χάρτη.'));
     return [...out, ...cards, ...app1];
   },
 };
